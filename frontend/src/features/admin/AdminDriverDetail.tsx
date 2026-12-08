@@ -19,6 +19,9 @@ type Detail = {
   id: string; fullName: string; registrationId: string; mobileNumber: string; dateOfBirth?: string | null; profilePhotoUrl?: string | null;
   registrationType: string; vehicleTypes: string[]; verificationStatus: string; createdAt: string; submittedAt?: string | null;
   isAvailable: boolean; locationUpdatedAt?: string | null; createdByAdmin: boolean;
+  preferredRoutes: string[]; currentRoute?: string | null; badgeNumber?: string | null; badgeExpiry?: string | null;
+  ratingAvg: number; ratingCount: number;
+  employments: { id: string; companyName: string; fleetSize?: number | null; ownerPhone?: string | null; experienceYears?: number | null; routes: string[] }[];
   user: { phone?: string | null; language: string };
   address?: { doorNumber: string; street: string; village: string; district: string; state: string; pinCode: string } | null;
   drivingLicence?: { licenceNumber: string; licenceClass: string; issuingAuthority: string; issueDate: string; expiryDate: string; stateOfIssue: string } | null;
@@ -172,6 +175,30 @@ export const AdminDriverDetail = () => {
           </div>
         </Section>
       </div>
+
+      <Section title="Work profile">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Info label="Rating" value={dr.ratingCount ? `${dr.ratingAvg.toFixed(1)} ★ (${dr.ratingCount})` : 'No ratings yet'} />
+          <Info label="Preferred routes" value={dr.preferredRoutes.map((r) => r.charAt(0) + r.slice(1).toLowerCase()).join(', ')} />
+          <Info label="Driving now" value={dr.currentRoute ? dr.currentRoute.charAt(0) + dr.currentRoute.slice(1).toLowerCase() : ''} />
+          <Info label="Badge" value={dr.badgeNumber ? `${dr.badgeNumber}${dr.badgeExpiry ? ` · till ${d(dr.badgeExpiry)}` : ''}` : ''} />
+        </div>
+        {dr.employments.length > 0 && (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <p className="mb-2 text-[12px] text-slate-400">Previous fleet owners</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {dr.employments.map((e) => (
+                <div key={e.id} className="rounded-xl bg-slate-50 p-3">
+                  <p className="font-semibold text-brand-navy">{e.companyName}</p>
+                  <p className="text-[13px] text-slate-500">
+                    {[e.fleetSize ? `${e.fleetSize} vehicles` : '', e.experienceYears != null ? `${e.experienceYears} yrs` : '', e.routes.map((r) => r.toLowerCase()).join('/'), e.ownerPhone ? `+91 ${e.ownerPhone}` : ''].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Section>
 
       {dr.vehicles.length > 0 && (
         <Section title="Own vehicle">

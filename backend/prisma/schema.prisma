@@ -12,7 +12,7 @@ model User {
   email        String?   @unique
   phone        String?   @unique
   passwordHash String?
-  role         String    @default("DRIVER") // DRIVER | FLEET_OWNER | ADMIN
+  role         String    @default("DRIVER") // DRIVER | FLEET_OWNER | DRIVER_FLEET (both) | ADMIN
   language     String    @default("en")
   permissions  Json?
   isActive     Boolean   @default(true)
@@ -32,7 +32,13 @@ model Driver {
   fullName                String
   firstName               String?
   lastName                String?
-  vehicleTypes            String[]
+  vehicleTypes            String[]  @default([])
+  preferredRoutes         String[]  @default([]) // LOCAL | INTERCITY | INTERSTATE
+  currentRoute            String?                // what the driver is doing right now
+  badgeNumber             String?
+  badgeExpiry             DateTime?
+  ratingAvg               Float     @default(0)
+  ratingCount             Int       @default(0)
   latitude                Float?
   longitude               Float?
   locationUpdatedAt       DateTime?
@@ -58,6 +64,10 @@ model Driver {
   consents                DriverConsent[]
   permissions             DriverPermission?
   notifications           Notification[]
+  employments             DriverEmployment[]
+  applications            JobApplication[]
+  bookings                Booking[]
+  ratings                 DriverRating[]
 }
 
 model FleetOwner {
@@ -78,6 +88,12 @@ model FleetOwner {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   vehicles           FleetVehicle[]
+  jobs               JobPost[]
+  bookings           Booking[]
+  subscriptions      Subscription[]
+  payments           Payment[]
+  notifications      Notification[]
+  ratingsGiven       DriverRating[]
 }
 
 model FleetVehicle {
@@ -90,13 +106,174 @@ model FleetVehicle {
   model              String
   manufacturingYear  Int?
   capacity           String?
-  photos             String[]
+  photos             String[]       @default([])
   rcUrl              String?
   verificationStatus DocumentStatus @default(PENDING)
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
+  bookings           Booking[]
 
   @@index([ownerId])
+}
+
+/* A previous fleet owner / company the driver worked for (added from the profile after sign-up) */
+model DriverEmployment {
+  id              String   @id @default(cuid())
+  driverId        String
+  driver          Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  companyName     String
+  fleetSize       Int?
+  ownerPhone      String?
+  experienceYears Float?
+  routes          String[] @default([])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([driverId])
+}
+
+/* Job a fleet owner posts; drivers apply */
+model JobPost {
+  id            String           @id @default(cuid())
+  ownerId       String
+  owner         FleetOwner       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title         String
+  vehicleType   String
+  routeType     String           // LOCAL | INTERCITY | INTERSTATE
+  fromLocation  String
+  toLocation    String?
+  startDate     DateTime
+  durationDays  Int?
+  payAmount     Int              // rupees
+  payType       String           // PER_TRIP | PER_DAY | PER_MONTH
+  driversNeeded Int              @default(1)
+  description   String?
+  status        JobStatus        @default(OPEN)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  applications  JobApplication[]
+  bookings      Booking[]
+
+  @@index([status, createdAt])
+  @@index([ownerId])
+}
+
+model JobApplication {
+  id        String            @id @default(cuid())
+  jobId     String
+  job       JobPost           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  driverId  String
+  driver    Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  status    ApplicationStatus @default(APPLIED)
+  note      String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([jobId, driverId])
+  @@index([driverId])
+}
+
+/* A fleet owner engaging a driver: request -> accept -> report at vehicle -> handover -> trip -> complete */
+model Booking {
+  id                  String          @id @default(cuid())
+  ownerId             String
+  owner               FleetOwner      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  driverId            String
+  driver              Driver          @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  jobId               String?
+  job                 JobPost?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  vehicleId           String?
+  vehicle             FleetVehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  routeType           String
+  pickupLocation      String
+  dropLocation        String?
+  startDate           DateTime
+  notes               String?
+  status              BookingStatus   @default(REQUESTED)
+  declineReason       String?
+  reportPhotoUrl      String?
+  reportLat           Float?
+  reportLng           Float?
+  reportedAt          DateTime?
+  handoverApprovedAt  DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  completedBy         String?         // OWNER | DRIVER
+  lastLat             Float?
+  lastLng             Float?
+  lastLocationAt      DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  locations           TripLocation[]
+  rating              DriverRating?
+
+  @@index([driverId, status])
+  @@index([ownerId, status])
+}
+
+model TripLocation {
+  id         String   @id @default(cuid())
+  bookingId  String
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  latitude   Float
+  longitude  Float
+  speedKmh   Float?
+  recordedAt DateTime @default(now())
+
+  @@index([bookingId, recordedAt])
+}
+
+model DriverRating {
+  id        String     @id @default(cuid())
+  bookingId String     @unique
+  booking   Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  driverId  String
+  driver    Driver     @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  ownerId   String
+  owner     FleetOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  stars     Int
+  comment   String?
+  createdAt DateTime   @default(now())
+
+  @@index([driverId])
+}
+
+/* Fleet owner monthly plan. Amounts are in paise. */
+model Subscription {
+  id          String     @id @default(cuid())
+  ownerId     String
+  owner       FleetOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  plan        String     @default("MONTHLY")
+  startsAt    DateTime
+  endsAt      DateTime
+  paymentId   String     @unique
+  payment     Payment    @relation(fields: [paymentId], references: [id])
+  createdAt   DateTime   @default(now())
+
+  @@index([ownerId, endsAt])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  ownerId         String
+  owner           FleetOwner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  method          String        // PHONEPE | CASH
+  merchantOrderId String        @unique
+  baseAmount      Int           // paise, before GST
+  gstAmount       Int           // paise
+  totalAmount     Int           // paise
+  status          PaymentStatus @default(PENDING)
+  providerRef     String?
+  providerData    Json?
+  confirmedBy     String?       // admin user id for cash
+  confirmedAt     DateTime?
+  invoiceNumber   String?       @unique
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  subscription    Subscription?
+
+  @@index([ownerId, createdAt])
+  @@index([status])
 }
 
 model DriverAddress {
@@ -257,9 +434,12 @@ model RefreshToken {
 }
 
 model Notification {
-  id        String           @id @default(cuid())
-  driverId  String
-  driver    Driver           @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  id           String           @id @default(cuid())
+  driverId     String?
+  driver       Driver?          @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  fleetOwnerId String?
+  fleetOwner   FleetOwner?      @relation(fields: [fleetOwnerId], references: [id], onDelete: Cascade)
+  link         String?
   title     String
   message   String
   type      NotificationType @default(SYSTEM)
@@ -267,6 +447,7 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([driverId])
+  @@index([fleetOwnerId])
 }
 
 model AuditLog {
@@ -305,6 +486,37 @@ enum DocumentType {
   ADDRESS_PROOF
   PAN_CARD
   RC_BOOK
+  DRIVER_BADGE
+}
+
+enum JobStatus {
+  OPEN
+  CLOSED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum BookingStatus {
+  REQUESTED
+  DECLINED
+  CANCELLED
+  ACCEPTED
+  REPORTED
+  HANDOVER_APPROVED
+  IN_TRIP
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
 }
 
 enum DocumentStatus {
@@ -324,4 +536,7 @@ enum NotificationType {
   VEHICLE
   PROFILE
   SYSTEM
+  JOB
+  BOOKING
+  PAYMENT
 }

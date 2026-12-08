@@ -256,6 +256,12 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `/fleet` | Fleet owner home: fleet list, send for verification |
 | `/fleet/vehicles/new` | Add a vehicle with photos |
 | `/fleet/drivers` | Drivers nearby on an OpenStreetMap map |
+| `/fleet/drivers/:id[/book]` | Driver profile, booking request |
+| `/fleet/jobs[/new\|/:id]` | Job posts, post a job, applicants |
+| `/fleet/trips[/:id]` | Bookings, live trip map, handover, release, rating |
+| `/fleet/subscription` | Plan, payment (PhonePe / cash), history |
+| `/driver/jobs`, `/driver/trips[/:id]` | Open jobs and applications; booking requests and trips |
+| `/admin/payments` | Confirm cash payments |
 | `/admin/login` | Admin login (email + password) |
 | `/admin/drivers?bucket=` | all · incomplete · completed · rc_pending · resubmission · approved · rejected |
 | `/admin/drivers/new` | Admin registers a driver |
@@ -291,12 +297,39 @@ POST /api/vehicles · PUT /api/vehicles/:id
 GET  /api/notifications · PUT /api/notifications/read-all
 ```
 
+### Driver: profile extras, jobs, trips (sprint 3)
+```
+PUT  /api/drivers/me/profile              # { preferredRoutes[], badgeNumber, badgeExpiry }
+PUT  /api/drivers/me/route                # { route: LOCAL | INTERCITY | INTERSTATE | null }
+POST /api/drivers/me/employments · PUT/DELETE /api/drivers/me/employments/:id
+GET  /api/drivers/jobs?vehicleType=&routeType= · GET /api/drivers/applications
+POST /api/drivers/jobs/:id/apply · DELETE /api/drivers/jobs/:id/apply
+GET  /api/drivers/bookings · GET /api/drivers/bookings/:id
+PUT  /api/drivers/bookings/:id            # { action: ACCEPT | DECLINE | REPORT | START | END, ... }
+POST /api/drivers/bookings/:id/location   # live ping while IN_TRIP (max 1 per 5 s)
+```
+
 ### Fleet owner
 ```
 GET  /api/fleet/me · PUT /api/fleet/me · PUT /api/fleet/me/location
 POST /api/fleet/vehicles · DELETE /api/fleet/vehicles/:id
 POST /api/fleet/me/submit
-GET  /api/fleet/drivers/nearby?lat=&lng=&radiusKm=&vehicleType=
+GET  /api/fleet/drivers/nearby?lat=&lng=&radiusKm=&vehicleType=&routeType=
+GET  /api/fleet/drivers/:id
+GET  /api/fleet/jobs · POST /api/fleet/jobs (402 without subscription) · PUT /api/fleet/jobs/:id/status
+GET  /api/fleet/jobs/:id/applicants · PUT /api/fleet/applications/:appId   # { decision: ACCEPT | REJECT }
+GET  /api/fleet/bookings · POST /api/fleet/bookings (402 without subscription) · GET /api/fleet/bookings/:id
+PUT  /api/fleet/bookings/:id              # { action: CANCEL | APPROVE_HANDOVER | RELEASE }
+POST /api/fleet/bookings/:id/rating       # { stars 1-5, comment }
+GET  /api/fleet/subscription · POST /api/fleet/subscription/checkout   # { method: CASH | PHONEPE }
+GET  /api/fleet/subscription/orders/:orderId
+POST /api/payments/phonepe/webhook        # PhonePe server callback
+```
+Without an active subscription, driver phone numbers come back masked to the last 3 digits.
+
+### Notifications (drivers and fleet owners)
+```
+GET /api/notifications · GET /api/notifications/unread-count · PUT /api/notifications/read-all
 ```
 
 ### Admin (requires admin JWT)
@@ -311,6 +344,8 @@ PUT  /api/admin/drivers/:id/status       # { status, rejectionReason }
 PUT  /api/admin/documents/:id            # { status: VERIFIED | RESUBMISSION_REQUIRED, reason }
 GET  /api/admin/fleet-owners · GET /api/admin/fleet-owners/:id
 PUT  /api/admin/fleet-owners/:id/status
+GET  /api/admin/payments?status=&method=
+PUT  /api/admin/payments/:id             # { decision: CONFIRM | REJECT }  (cash payments)
 ```
 
 ---

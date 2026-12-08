@@ -1,8 +1,8 @@
 /* Mobile-first UI kit for the driver and fleet owner apps. */
 import { forwardRef, useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, Loader2, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useBackClose, useSmartBack } from '../../lib/backNav';
 
 /* Phone-width app column. On a computer it sits centred like a phone screen. */
 export const AppShell = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -16,14 +16,14 @@ export const AppShell = ({ children, className }: { children: ReactNode; classNa
 type TopBarProps = { title?: ReactNode; onBack?: () => void; back?: boolean; right?: ReactNode; dark?: boolean; className?: string };
 
 export const TopBar = ({ title, onBack, back = true, right, dark, className }: TopBarProps) => {
-  const navigate = useNavigate();
+  const smartBack = useSmartBack();
   return (
     <header
       className={cn('sticky top-0 z-30 flex h-14 items-center gap-2 px-2', dark ? 'bg-brand-navy text-white' : 'bg-[#F3F5F9]/90 text-brand-navy backdrop-blur', className)}
       style={{ paddingTop: 'env(safe-area-inset-top)' }}
     >
       {back ? (
-        <button aria-label="Back" onClick={onBack ?? (() => navigate(-1))} className={cn('pressable grid h-10 w-10 place-items-center rounded-full', dark ? 'hover:bg-white/10' : 'hover:bg-black/5')}>
+        <button aria-label="Back" onClick={onBack ?? smartBack} className={cn('pressable grid h-10 w-10 place-items-center rounded-full', dark ? 'hover:bg-white/10' : 'hover:bg-black/5')}>
           <ArrowLeft className="h-5 w-5" />
         </button>
       ) : <span className="w-2" />}
@@ -206,6 +206,7 @@ export const StatusPill = ({ status, label, className }: { status: string; label
 
 /* Bottom sheet modal */
 export const Sheet = ({ open, onClose, title, children }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode }) => {
+  useBackClose(open, onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

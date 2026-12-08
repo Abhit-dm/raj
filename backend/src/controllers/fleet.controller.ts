@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { VEHICLE_TYPES } from './auth.controller';
+import { ENGAGED_STATUSES, ROUTE_TYPES, hasActiveSubscription, isOwnFileUrl, maskPhone, normalizeFileUrl, activeSubscription } from '../lib/access';
 
 const str = (v: unknown, max = 80) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -24,7 +25,8 @@ export class FleetController {
         include: { vehicles: { orderBy: { createdAt: 'desc' } } },
       });
       if (!owner) { res.status(404).json({ success: false, error: 'Fleet owner not found' }); return; }
-      res.json({ success: true, data: owner });
+      const sub = await activeSubscription(owner.id);
+      res.json({ success: true, data: { ...owner, subscription: sub ? { active: true, endsAt: sub.endsAt } : { active: false, endsAt: null } } });
     } catch {
       res.status(500).json({ success: false, error: 'Failed to load profile' });
     }
@@ -66,7 +68,9 @@ export class FleetController {
       const manufacturer = str(req.body?.manufacturer);
       const model = str(req.body?.model);
       const year = req.body?.manufacturingYear ? Number(req.body.manufacturingYear) : null;
-      const photos: string[] = Array.isArray(req.body?.photos) ? req.body.photos.filter((p: unknown) => typeof p === 'string').slice(0, 6) : [];
+      const photos: string[] = Array.isArray(req.body?.photos) ? req.body.photos.filter(isOwnFileUrl).slice(0, 6).map(normalizeFileUrl) : [];
+      const rcUrl = req.body?.rcUrl ? (isOwnFileUrl(req.body.rcUrl) ? normalizeFileUrl(req.body.rcUrl) : null) : null;
+      if (req.body?.rcUrl && !rcUrl) { res.status(400).json({ success: false, error: 'Upload the RC photo again' }); return; }
 
       if (!VEHICLE_TYPES.includes(vehicleType)) { res.status(400).json({ success: false, error: 'Choose a vehicle type' }); return; }
       if (registrationNumber.length < 6) { res.status(400).json({ success: false, error: 'Enter the registration number' }); return; }
@@ -80,7 +84,7 @@ export class FleetController {
         data: {
           ownerId: owner.id, vehicleType, registrationNumber, manufacturer, model,
           manufacturingYear: year, capacity: str(req.body?.capacity, 40) || null, photos,
-          rcUrl: str(req.body?.rcUrl, 500) || null,
+          rcUrl,
         },
       });
       res.status(201).json({ success: true, data: vehicle });
@@ -110,57 +114,107 @@ export class FleetController {
     res.json({ success: true, data: { verificationStatus: updated.verificationStatus } });
   };
 
-  /* Drivers near a point, nearest first. Locations are rounded (~100 m) so exact positions aren't exposed,
-     and phone numbers are only shared for verified drivers. */
+  /* Drivers near a point, nearest first. Only online, verified-or-pending drivers who are not engaged by another owner.
+     Locations are rounded (~100 m). Phone numbers are masked (last 3 digits) unless the owner has a subscription. */
   nearbyDrivers = async (req: Request, res: Response): Promise<void> => {
     try {
+      const owner = await prisma.fleetOwner.findUnique({ where: { userId: req.user!.userId } });
+      if (!owner) { res.status(404).json({ success: false, error: 'Fleet owner not found' }); return; }
       const lat = Number(req.query.lat), lng = Number(req.query.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) { res.status(400).json({ success: false, error: 'lat and lng are required' }); return; }
       const radiusKm = Math.min(Math.max(Number(req.query.radiusKm) || 25, 1), 500);
       const vehicleType = typeof req.query.vehicleType === 'string' && VEHICLE_TYPES.includes(req.query.vehicleType) ? req.query.vehicleType : null;
+      const routeType = typeof req.query.routeType === 'string' && ROUTE_TYPES.includes(req.query.routeType) ? req.query.routeType : null;
 
-      // Rough bounding box first, exact distance after
       const dLat = radiusKm / 111;
       const dLng = radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.1));
       const drivers = await prisma.driver.findMany({
         where: {
           latitude: { gte: lat - dLat, lte: lat + dLat },
           longitude: { gte: lng - dLng, lte: lng + dLng },
-          ...(vehicleType ? { vehicleTypes: { has: vehicleType } } : {}),
+          isAvailable: true,
+          locationUpdatedAt: { gte: new Date(Date.now() - 7 * 864e5) },
+          verificationStatus: { notIn: ['REJECTED', 'PROFILE_INCOMPLETE'] },
+          userId: { not: req.user!.userId },
           user: { isActive: true },
+          bookings: { none: { status: { in: [...ENGAGED_STATUSES] } } },
+          ...(vehicleType ? { vehicleTypes: { has: vehicleType } } : {}),
+          ...(routeType ? { preferredRoutes: { has: routeType } } : {}),
         },
         include: { drivingExperience: { select: { totalYears: true } } },
         take: 300,
       });
+      const subscribed = await hasActiveSubscription(owner.id);
 
       const result = drivers
         .map((d) => ({ d, distanceKm: haversineKm(lat, lng, d.latitude!, d.longitude!) }))
         .filter((x) => x.distanceKm <= radiusKm)
-        .sort((a, b) => Number(b.d.isAvailable) - Number(a.d.isAvailable) || a.distanceKm - b.distanceKm)
+        .sort((a, b) => Number(b.d.verificationStatus === 'APPROVED') - Number(a.d.verificationStatus === 'APPROVED') || a.distanceKm - b.distanceKm)
         .slice(0, 100)
-        .map(({ d, distanceKm }) => {
-          const verified = d.verificationStatus === 'APPROVED';
-          return {
-            id: d.id,
-            name: d.firstName ? `${d.firstName} ${(d.lastName ?? '').charAt(0)}.`.trim() : d.fullName,
-            photoUrl: d.profilePhotoUrl,
-            vehicleTypes: d.vehicleTypes,
-            registrationType: d.registrationType,
-            experienceYears: d.drivingExperience?.totalYears ?? null,
-            isAvailable: d.isAvailable,
-            verified,
-            phone: verified ? d.mobileNumber : null,
-            latitude: Math.round(d.latitude! * 1000) / 1000,
-            longitude: Math.round(d.longitude! * 1000) / 1000,
-            distanceKm: Math.round(distanceKm * 10) / 10,
-            lastSeenAt: d.locationUpdatedAt,
-          };
-        });
+        .map(({ d, distanceKm }) => toDriverCard(d, subscribed, distanceKm));
 
-      res.json({ success: true, data: result });
+      res.json({ success: true, data: result, meta: { subscribed } });
     } catch (e) {
       console.error(e);
       res.status(500).json({ success: false, error: 'Search failed' });
     }
   };
+
+  /* One driver's public profile for the booking screen */
+  driverProfile = async (req: Request, res: Response): Promise<void> => {
+    const owner = await prisma.fleetOwner.findUnique({ where: { userId: req.user!.userId } });
+    if (!owner) { res.status(404).json({ success: false, error: 'Fleet owner not found' }); return; }
+    const d = await prisma.driver.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        drivingExperience: { select: { totalYears: true } },
+        employments: { select: { companyName: true, fleetSize: true, experienceYears: true, routes: true } },
+        ratings: { orderBy: { createdAt: 'desc' }, take: 5, select: { stars: true, comment: true, createdAt: true } },
+        bookings: { where: { status: { in: [...ENGAGED_STATUSES] } }, select: { ownerId: true } },
+      },
+    });
+    if (!d || d.verificationStatus === 'REJECTED') { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+    const engagedBy = d.bookings[0]?.ownerId ?? null;
+    const subscribed = await hasActiveSubscription(owner.id);
+    res.json({
+      success: true,
+      data: {
+        ...toDriverCard(d, subscribed, null),
+        employments: d.employments,
+        recentRatings: d.ratings,
+        engaged: !!engagedBy,
+        engagedByMe: engagedBy === owner.id,
+        badge: !!d.badgeNumber,
+      },
+    });
+  };
 }
+
+type CardDriver = {
+  id: string; firstName: string | null; lastName: string | null; fullName: string; profilePhotoUrl: string | null;
+  vehicleTypes: string[]; preferredRoutes: string[]; currentRoute: string | null; registrationType: string;
+  drivingExperience: { totalYears: number } | null; isAvailable: boolean; verificationStatus: string;
+  mobileNumber: string; latitude: number | null; longitude: number | null; locationUpdatedAt: Date | null;
+  ratingAvg: number; ratingCount: number;
+};
+
+const toDriverCard = (d: CardDriver, subscribed: boolean, distanceKm: number | null) => ({
+  id: d.id,
+  name: d.firstName ? `${d.firstName} ${(d.lastName ?? '').charAt(0)}.`.trim() : d.fullName,
+  photoUrl: d.profilePhotoUrl,
+  vehicleTypes: d.vehicleTypes,
+  preferredRoutes: d.preferredRoutes,
+  currentRoute: d.currentRoute,
+  registrationType: d.registrationType,
+  experienceYears: d.drivingExperience?.totalYears ?? null,
+  ratingAvg: d.ratingAvg,
+  ratingCount: d.ratingCount,
+  isAvailable: d.isAvailable,
+  verified: d.verificationStatus === 'APPROVED',
+  phone: subscribed ? d.mobileNumber : maskPhone(d.mobileNumber),
+  phoneMasked: !subscribed,
+  latitude: d.latitude == null ? null : Math.round(d.latitude * 1000) / 1000,
+  longitude: d.longitude == null ? null : Math.round(d.longitude * 1000) / 1000,
+  distanceKm: distanceKm == null ? null : Math.round(distanceKm * 10) / 10,
+  lastSeenAt: d.locationUpdatedAt,
+});

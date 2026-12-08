@@ -1,16 +1,35 @@
 import { Router } from 'express';
 import { DriverController } from '../controllers/driver.controller';
-import { authenticate } from '../middlewares/auth.middleware';
+import { JobController } from '../controllers/job.controller';
+import { BookingController } from '../controllers/booking.controller';
+import { authenticate, requireRole } from '../middlewares/auth.middleware';
+import { DRIVER_ROLES } from '../lib/access';
 
 const router = Router();
 const ctrl = new DriverController();
+const jobs = new JobController();
+const bookings = new BookingController();
 
-router.use(authenticate);
+router.use(authenticate, requireRole(...DRIVER_ROLES));
 router.get('/me', ctrl.getMe);
-router.put('/me', ctrl.updateMe);
 router.put('/registration/step/:step', ctrl.updateStep);
 router.put('/me/location', ctrl.updateLocation);
 router.put('/me/availability', ctrl.updateAvailability);
+router.put('/me/profile', ctrl.updateProfileExtras);
+router.put('/me/route', ctrl.setCurrentRoute);
+router.post('/me/employments', ctrl.addEmployment);
+router.put('/me/employments/:id', ctrl.updateEmployment);
+router.delete('/me/employments/:id', ctrl.deleteEmployment);
 router.post('/registration/submit', ctrl.submitRegistration);
+
+router.get('/jobs', jobs.openJobs);
+router.get('/applications', jobs.myApplications);
+router.post('/jobs/:id/apply', jobs.apply);
+router.delete('/jobs/:id/apply', jobs.withdraw);
+
+router.get('/bookings', bookings.driverList);
+router.get('/bookings/:id', bookings.driverGet);
+router.put('/bookings/:id', bookings.driverAction);
+router.post('/bookings/:id/location', bookings.ping);
 
 export default router;

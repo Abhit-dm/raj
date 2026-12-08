@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { Building2, Camera, Check, FolderOpen, Images, MapPin, MessageSquare, Phone, Truck, UserRound } from 'lucide-react';
+import { format } from 'date-fns';
+import { Building2, CalendarClock, Camera, Check, FolderOpen, Images, MapPin, MessageSquare, Phone, Truck, UserRound } from 'lucide-react';
 import { AppShell, BottomAction, Btn, Chip, Field, OptionTile, ScreenTitle, StepProgress, TopBar } from '../../components/app/ui';
 import { SteeringWheel } from '../../components/app/Brand';
 import { useToast } from '../../components/ui/Toast';
@@ -46,6 +47,7 @@ const useDraft = create<Draft>()(
 
 const STEPS = ['role', 'language', 'permissions', 'phone', 'details', 'work'] as const;
 type Step = (typeof STEPS)[number];
+/* Fleet owners don't pick driving work; drivers and "driver with fleet" do */
 const stepsFor = (role: Role | null): Step[] => (role === 'FLEET_OWNER' ? STEPS.filter((s) => s !== 'work') : [...STEPS]);
 
 export const SignupFlow = () => {
@@ -71,7 +73,11 @@ export const SignupFlow = () => {
     <AppShell>
       <TopBar
         title={<span className="text-[14px] font-medium text-slate-500">{t('step_of', { n: index + 1, t: steps.length })}</span>}
-        onBack={() => (index === 0 ? navigate('/login') : navigate(-1))}
+        onBack={() => {
+          if (index === 0) navigate('/login', { replace: true });
+          else if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
+          else go(steps[index - 1]);
+        }}
       />
       <StepProgress step={index + 1} total={steps.length} />
       <div key={step} className="flex flex-1 animate-slide-up flex-col">
@@ -86,7 +92,7 @@ export const SignupFlow = () => {
   );
 };
 
-/* 1. Driver or fleet owner: two square boxes, Next underneath */
+/* 1. Driver, fleet owner, or both: square boxes, Next underneath */
 const RoleStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
   const { role, set } = useDraft();
@@ -109,6 +115,14 @@ const RoleStep = ({ onNext }: { onNext: () => void }) => {
           icon={<span className="relative"><Truck className="h-9 w-9" /><Building2 className="absolute -right-3 -top-3 h-5 w-5" /></span>}
           title={t('role_fleet')}
           sub={t('role_fleet_sub')}
+        />
+        <OptionTile
+          className="col-span-2 py-5"
+          selected={role === 'DRIVER_FLEET'}
+          onClick={() => set({ role: 'DRIVER_FLEET' })}
+          icon={<span className="relative"><SteeringWheel className="h-9 w-9" rim={role === 'DRIVER_FLEET' ? '#fff' : undefined} /><Truck className="absolute -bottom-2 -right-4 h-6 w-6" /></span>}
+          title={t('role_both')}
+          sub={t('role_both_sub')}
         />
       </div>
       <div className="px-5 pt-6">
@@ -140,10 +154,16 @@ const PERM_INFO: Record<PermKey, { icon: typeof MapPin; title: TranslationKey; s
   sms: { icon: MessageSquare, title: 'perm_sms', sub: 'perm_sms_sub' },
 };
 
+/* Fleet owners use the same permissions for different things */
+const FLEET_PERM_SUB: Partial<Record<PermKey, TranslationKey>> = {
+  location: 'perm_location_sub_fleet', camera: 'perm_camera_sub_fleet', files: 'perm_files_sub_fleet',
+  gallery: 'perm_gallery_sub_fleet', phone: 'perm_phone_sub_fleet',
+};
+
 /* 3. Location, camera, files, gallery, phone, messages */
 const PermissionsStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
-  const { permissions, set } = useDraft();
+  const { permissions, set, role } = useDraft();
   const [busy, setBusy] = useState(false);
 
   const allowAll = async () => {
@@ -163,13 +183,14 @@ const PermissionsStep = ({ onNext }: { onNext: () => void }) => {
       <div className="mx-5 divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white shadow-card">
         {PERM_KEYS.map((k) => {
           const { icon: Icon, title, sub } = PERM_INFO[k];
+          const fleetSub = role === 'FLEET_OWNER' ? FLEET_PERM_SUB[k] : undefined;
           const granted = permissions?.[k];
           return (
             <div key={k} className="flex items-center gap-3.5 px-4 py-3.5">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-orange/10 text-brand-orange"><Icon className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold text-brand-navy">{t(title)}</span>
-                <span className="block text-[13px] leading-snug text-slate-500">{t(sub)}</span>
+                <span className="block text-[13px] leading-snug text-slate-500">{t(fleetSub ?? sub)}</span>
               </span>
               {granted && <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-500 text-white"><Check className="h-4 w-4" strokeWidth={3} /></span>}
             </div>
@@ -219,10 +240,17 @@ const PhoneStep = ({ onNext }: { onNext: () => void }) => {
   );
 };
 
-const maxDob = () => {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - 18);
-  return d.toISOString().slice(0, 10);
+/* Exact 18th birthday: someone born on 2008-12-09 can register from 2026-12-09 */
+const adultFrom = (dob: string) => {
+  const [y, m, d] = dob.split('-').map(Number);
+  return new Date(y + 18, m - 1, d);
+};
+const todayStart = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const dobHold = (dob: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+  const from = adultFrom(dob);
+  const days = Math.round((from.getTime() - todayStart().getTime()) / 864e5);
+  return days > 0 ? { from, days } : null;
 };
 
 /* Creates the account; returns false on failure */
@@ -274,9 +302,11 @@ const DetailsStep = ({ onNext }: { onNext: () => void }) => {
   const errors = useMemo(() => ({
     firstName: draft.firstName.trim().length < 2 ? t('required') : '',
     lastName: draft.lastName.trim().length < 1 ? t('required') : '',
-    dateOfBirth: !draft.dateOfBirth || draft.dateOfBirth > maxDob() ? t('dob_hint') : '',
+    dateOfBirth: !draft.dateOfBirth || draft.dateOfBirth < '1945-01-01' ? t('required') : dobHold(draft.dateOfBirth) ? t('dob_hint') : '',
   }), [draft.firstName, draft.lastName, draft.dateOfBirth, t]);
   const valid = !errors.firstName && !errors.lastName && !errors.dateOfBirth;
+  // Under-18s are held with the exact date they can come back
+  const hold = draft.dateOfBirth ? dobHold(draft.dateOfBirth) : null;
 
   const submit = () => {
     setTouched(true);
@@ -291,10 +321,20 @@ const DetailsStep = ({ onNext }: { onNext: () => void }) => {
       <div className="space-y-4 px-5">
         <Field label={t('first_name')} autoComplete="given-name" value={draft.firstName} onChange={(e) => draft.set({ firstName: e.target.value })} error={touched ? errors.firstName : ''} autoFocus />
         <Field label={t('last_name')} autoComplete="family-name" value={draft.lastName} onChange={(e) => draft.set({ lastName: e.target.value })} error={touched ? errors.lastName : ''} />
-        <Field label={t('dob')} type="date" max={maxDob()} min="1945-01-01" value={draft.dateOfBirth} onChange={(e) => draft.set({ dateOfBirth: e.target.value })} error={touched ? errors.dateOfBirth : ''} hint={t('dob_hint')} />
+        <Field label={t('dob')} type="date" max={new Date().toISOString().slice(0, 10)} min="1945-01-01" value={draft.dateOfBirth} onChange={(e) => draft.set({ dateOfBirth: e.target.value })} error={touched && !hold ? errors.dateOfBirth : ''} hint={t('dob_hint')} />
+        {hold && (
+          <div className="flex animate-slide-up gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
+            <CalendarClock className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-[15px] font-bold text-amber-900">{t('dob_hold_title')}</p>
+              <p className="mt-0.5 text-[14px] leading-snug text-amber-900">{t('dob_hold', { date: format(hold.from, 'd MMM yyyy') })}</p>
+              <p className="mt-0.5 text-[13px] text-amber-700">{t('dob_hold_days', { n: hold.days })}</p>
+            </div>
+          </div>
+        )}
       </div>
       <BottomAction>
-        <Btn onClick={submit} loading={busy}>{draft.role === 'FLEET_OWNER' ? t('create_account') : t('next')}</Btn>
+        <Btn onClick={submit} loading={busy} disabled={!!hold}>{draft.role === 'FLEET_OWNER' ? t('create_account') : t('next')}</Btn>
       </BottomAction>
     </>
   );

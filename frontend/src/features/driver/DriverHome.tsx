@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock3, FileText, HeartPulse, House, IdCard, MapPin, Route, Send, Truck, XCircle } from 'lucide-react';
-import { Btn, Card, ListRow, Spinner } from '../../components/app/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Award, BadgeCheck, Building2, CheckCircle2, ChevronRight, Clock3, FileText, HeartPulse, House, IdCard, MapPin, Navigation, Route, Send, Star, Truck, XCircle } from 'lucide-react';
+import { Btn, Card, Chip, ListRow, Spinner } from '../../components/app/ui';
+import { ModeSwitch } from '../app/AppLayout';
 import { SteeringWheel } from '../../components/app/Brand';
 import { useToast } from '../../components/ui/Toast';
 import { useT } from '../../i18n';
 import { driverService, apiError, fileUrl } from '../../services/api';
 import { shareLocationThrottled } from '../../lib/device';
 import { useAuthStore } from '../../store/authStore';
-import { vehicleKey } from '../../config/vehicles';
+import { ROUTE_TYPES, vehicleKey } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
-import { driverTasks, useDriver, type TaskId } from './useDriver';
+import { driverTasks, extraTasks, useDriver, type TaskId } from './useDriver';
+import type { DriverBooking } from './DriverTrips';
 
 const TASK_ICON: Record<TaskId, typeof House> = {
   address: House, licence: IdCard, documents: FileText, vehicle: Truck, experience: Route, emergency: HeartPulse,
+  routes: Navigation, badge: Award, employment: Building2,
 };
 
 export const Avatar = ({ url, name, className }: { url?: string | null; name: string; className?: string }) => (
@@ -43,6 +46,21 @@ export const DriverHome = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['driver-me'] }),
     onError: (e) => toast.error(apiError(e)),
   });
+
+  const setRoute = useMutation({
+    mutationFn: (route: string | null) => driverService.setCurrentRoute(route),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['driver-me'] }),
+    onError: (e) => toast.error(apiError(e)),
+  });
+
+  // Booking requests and the running trip, refreshed while the home screen is open
+  const { data: trips = [] } = useQuery<DriverBooking[]>({
+    queryKey: ['driver-trips'],
+    queryFn: () => driverService.bookings().then((r) => r.data.data),
+    refetchInterval: 30_000,
+  });
+  const activeTrip = trips.find((b) => ['ACCEPTED', 'REPORTED', 'HANDOVER_APPROVED', 'IN_TRIP'].includes(b.status));
+  const newRequests = trips.filter((b) => b.status === 'REQUESTED');
 
   const submit = useMutation({
     mutationFn: () => driverService.submit(),
@@ -78,7 +96,11 @@ export const DriverHome = () => {
           <div className="min-w-0 flex-1">
             <p className="text-[14px] text-white/60">{t('hello')} 👋</p>
             <h1 className="truncate font-display text-[24px] font-bold">{firstName}</h1>
-            <p className="mt-0.5 text-[12px] text-white/50">{t('registration_id')}: {d.registrationId}</p>
+            <p className="mt-0.5 flex items-center gap-2 text-[12px] text-white/50">
+              <span>{t('registration_id')}: {d.registrationId}</span>
+              {d.ratingCount > 0 && <span className="inline-flex items-center gap-0.5 font-semibold text-amber-300"><Star className="h-3 w-3 fill-amber-300" /> {d.ratingAvg.toFixed(1)}</span>}
+            </p>
+            <ModeSwitch className="mt-2" />
           </div>
           <button onClick={() => navigate('/driver/profile')} aria-label={t('nav_profile')}>
             <Avatar url={d.profilePhotoUrl} name={d.fullName} className="h-12 w-12 text-[18px]" />
@@ -104,6 +126,42 @@ export const DriverHome = () => {
 
       <div className="relative z-10 -mt-10 space-y-4 px-4">
         <StatusCard status={status} doneCount={doneCount} total={required.length} />
+
+        {activeTrip && (
+          <button onClick={() => navigate(`/driver/trips/${activeTrip.id}`)} className="pressable flex w-full items-center gap-4 rounded-3xl bg-gradient-to-r from-brand-orange to-brand-ember p-4 text-left text-white shadow-gold">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/20"><Truck className="h-6 w-6" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-bold">{t(`booking_status_${activeTrip.status}` as never)}</span>
+              <span className="block truncate text-[13px] text-white/85">{activeTrip.owner.name} · {activeTrip.pickupLocation}</span>
+            </span>
+            <ChevronRight className="h-6 w-6" />
+          </button>
+        )}
+        {!activeTrip && newRequests.length > 0 && (
+          <button onClick={() => navigate(`/driver/trips/${newRequests[0].id}`)} className="pressable flex w-full items-center gap-4 rounded-3xl bg-brand-navy p-4 text-left text-white shadow-card">
+            <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/10">
+              <Route className="h-6 w-6" />
+              <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-brand-orange px-1 text-[11px] font-bold">{newRequests.length}</span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-bold">{t('booking_status_REQUESTED')}</span>
+              <span className="block truncate text-[13px] text-white/70">{newRequests[0].owner.name} · {newRequests[0].pickupLocation}</span>
+            </span>
+            <ChevronRight className="h-6 w-6" />
+          </button>
+        )}
+
+        {status === 'APPROVED' && (
+          <Card>
+            <p className="text-[15px] font-bold text-brand-navy">{t('current_route')}</p>
+            <p className="mb-3 text-[13px] text-slate-500">{t('current_route_sub')}</p>
+            <div className="flex flex-wrap gap-2">
+              {ROUTE_TYPES.map(({ code, key }) => (
+                <Chip key={code} selected={d.currentRoute === code} onClick={() => setRoute.mutate(d.currentRoute === code ? null : code)}>{t(key)}</Chip>
+              ))}
+            </div>
+          </Card>
+        )}
 
         {locationOk === false && (
           <Card className="flex items-center gap-3 bg-amber-50 shadow-none ring-1 ring-amber-200">
@@ -158,6 +216,23 @@ export const DriverHome = () => {
         {canSubmit && (
           <Btn onClick={() => submit.mutate()} loading={submit.isPending}><Send className="h-5 w-5" /> {t('send_for_verification')}</Btn>
         )}
+
+        <section className="overflow-hidden rounded-3xl bg-white shadow-card">
+          <div className="px-4 pb-1 pt-4">
+            <h2 className="text-[17px] font-bold text-brand-navy">{t('more_work_title')}</h2>
+            <p className="text-[13px] text-slate-500">{t('more_work_sub')}</p>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {extraTasks(d).map((task) => {
+              const Icon = TASK_ICON[task.id];
+              return (
+                <ListRow key={task.id} icon={<Icon className="h-5 w-5" />} tone={task.done ? 'done' : 'default'} title={t(task.label)}
+                  sub={task.id === 'routes' && task.done ? d.preferredRoutes.map((r) => t(`route_${r}` as never)).join(' · ') : task.id === 'employment' && task.done ? `${d.employments.length}` : undefined}
+                  onClick={() => goTask(task.id)} right={task.done ? <CheckCircle2 className="h-6 w-6 text-emerald-500" /> : undefined} />
+              );
+            })}
+          </div>
+        </section>
 
         {d.vehicleTypes.length > 0 && (
           <Card>

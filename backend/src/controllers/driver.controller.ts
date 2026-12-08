@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
+import { ROUTE_TYPES, str, cleanPhone, isPhone } from '../lib/access';
 
 
 export class DriverController {
@@ -16,6 +17,7 @@ export class DriverController {
               emergencyContact: true,
               documents: true,
               vehicles: { include: { documents: true, photos: true } },
+              employments: { orderBy: { createdAt: 'desc' } },
             },
           },
         },
@@ -27,28 +29,6 @@ export class DriverController {
       res.json({ success: true, data: user.driver });
     } catch {
       res.status(500).json({ success: false, error: 'Failed to fetch driver' });
-    }
-  };
-
-  updateMe = async (req: Request, res: Response): Promise<void> => {
-    try {
-      const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
-      if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
-
-      const { fullName, dateOfBirth, gender, mobileNumber, alternateMobile } = req.body;
-      const driver = await prisma.driver.update({
-        where: { id: user.driver.id },
-        data: {
-          fullName,
-          dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
-          gender,
-          mobileNumber,
-          alternateMobile,
-        },
-      });
-      res.json({ success: true, data: driver });
-    } catch {
-      res.status(500).json({ success: false, error: 'Update failed' });
     }
   };
 
@@ -117,9 +97,92 @@ export class DriverController {
 
       res.json({ success: true, message: `Step ${step} saved` });
     } catch (error) {
+      if ((error as { code?: string })?.code === 'P2002') {
+        res.status(409).json({ success: false, error: 'This licence number is already registered with another driver' }); return;
+      }
       console.error(error);
       res.status(500).json({ success: false, error: 'Step update failed' });
     }
+  };
+
+  /* Profile details added after sign-up: preferred routes and driver badge */
+  updateProfileExtras = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
+      if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+      const data: { preferredRoutes?: string[]; badgeNumber?: string | null; badgeExpiry?: Date | null } = {};
+      if (req.body?.preferredRoutes !== undefined) {
+        if (!Array.isArray(req.body.preferredRoutes)) { res.status(400).json({ success: false, error: 'Invalid routes' }); return; }
+        data.preferredRoutes = [...new Set<string>(req.body.preferredRoutes.filter((r: unknown) => ROUTE_TYPES.includes(String(r))))];
+        if (data.preferredRoutes.length === 0) { res.status(400).json({ success: false, error: 'Choose at least one route type' }); return; }
+      }
+      if (req.body?.badgeNumber !== undefined) {
+        const badge = str(req.body.badgeNumber, 30).toUpperCase();
+        if (badge && !/^[A-Z0-9/ -]{3,30}$/.test(badge)) { res.status(400).json({ success: false, error: 'Enter a valid badge number' }); return; }
+        data.badgeNumber = badge || null;
+      }
+      if (req.body?.badgeExpiry !== undefined) {
+        if (!req.body.badgeExpiry) data.badgeExpiry = null;
+        else {
+          const d = new Date(String(req.body.badgeExpiry));
+          if (Number.isNaN(d.getTime())) { res.status(400).json({ success: false, error: 'Enter a valid badge expiry date' }); return; }
+          if (d < new Date()) { res.status(400).json({ success: false, error: 'This badge has expired' }); return; }
+          data.badgeExpiry = d;
+        }
+      }
+      const driver = await prisma.driver.update({ where: { id: user.driver.id }, data });
+      res.json({ success: true, data: { preferredRoutes: driver.preferredRoutes, badgeNumber: driver.badgeNumber, badgeExpiry: driver.badgeExpiry } });
+    } catch {
+      res.status(500).json({ success: false, error: 'Update failed' });
+    }
+  };
+
+  /* Route the driver is working right now (shown to fleet owners on the map) */
+  setCurrentRoute = async (req: Request, res: Response): Promise<void> => {
+    const route = req.body?.route === null ? null : String(req.body?.route ?? '');
+    if (route !== null && !ROUTE_TYPES.includes(route)) { res.status(400).json({ success: false, error: 'Invalid route' }); return; }
+    const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
+    if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+    const driver = await prisma.driver.update({ where: { id: user.driver.id }, data: { currentRoute: route } });
+    res.json({ success: true, data: { currentRoute: driver.currentRoute } });
+  };
+
+  /* Previous fleet owners / companies */
+  addEmployment = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
+      if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+      const parsed = parseEmployment(req.body);
+      if ('error' in parsed) { res.status(400).json({ success: false, error: parsed.error }); return; }
+      const count = await prisma.driverEmployment.count({ where: { driverId: user.driver.id } });
+      if (count >= 10) { res.status(400).json({ success: false, error: 'You can add up to 10 previous employers' }); return; }
+      const row = await prisma.driverEmployment.create({ data: { ...parsed, driverId: user.driver.id } });
+      res.status(201).json({ success: true, data: row });
+    } catch {
+      res.status(500).json({ success: false, error: 'Could not save' });
+    }
+  };
+
+  updateEmployment = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
+      if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+      const parsed = parseEmployment(req.body);
+      if ('error' in parsed) { res.status(400).json({ success: false, error: parsed.error }); return; }
+      const result = await prisma.driverEmployment.updateMany({ where: { id: String(req.params.id), driverId: user.driver.id }, data: parsed });
+      if (result.count === 0) { res.status(404).json({ success: false, error: 'Not found' }); return; }
+      res.json({ success: true });
+    } catch {
+      res.status(500).json({ success: false, error: 'Could not save' });
+    }
+  };
+
+  deleteEmployment = async (req: Request, res: Response): Promise<void> => {
+    const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, include: { driver: true } });
+    if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
+    const result = await prisma.driverEmployment.deleteMany({ where: { id: String(req.params.id), driverId: user.driver.id } });
+    if (result.count === 0) { res.status(404).json({ success: false, error: 'Not found' }); return; }
+    res.json({ success: true });
   };
 
   /* Live location, used by fleet owners' "find drivers nearby" map */
@@ -215,4 +278,17 @@ export const missingForSubmission = (d: DriverForChecks) => {
   }
   if (d.registrationType === 'DRIVER_WITH_VEHICLE' && d.vehicles.length === 0) missing.push('vehicle details');
   return missing;
+};
+
+const parseEmployment = (body: Record<string, unknown> | undefined) => {
+  const companyName = str(body?.companyName, 80);
+  if (companyName.length < 2) return { error: 'Enter the fleet owner or company name' } as const;
+  const fleetSize = body?.fleetSize === undefined || body?.fleetSize === '' || body?.fleetSize === null ? null : Number(body.fleetSize);
+  if (fleetSize !== null && (!Number.isInteger(fleetSize) || fleetSize < 1 || fleetSize > 100000)) return { error: 'Enter a valid fleet size' } as const;
+  const ownerPhone = body?.ownerPhone ? cleanPhone(body.ownerPhone) : '';
+  if (ownerPhone && !isPhone(ownerPhone)) return { error: 'Enter a valid 10-digit phone number' } as const;
+  const experienceYears = body?.experienceYears === undefined || body?.experienceYears === '' || body?.experienceYears === null ? null : Number(body.experienceYears);
+  if (experienceYears !== null && (!Number.isFinite(experienceYears) || experienceYears < 0 || experienceYears > 60)) return { error: 'Enter valid experience in years' } as const;
+  const routes = Array.isArray(body?.routes) ? [...new Set<string>((body!.routes as unknown[]).map(String).filter((r) => ROUTE_TYPES.includes(r)))] : [];
+  return { companyName, fleetSize, ownerPhone: ownerPhone || null, experienceYears, routes };
 };

@@ -1,12 +1,11 @@
 import imageCompression from 'browser-image-compression';
+import api, { apiError } from './api';
 
 const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
 const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET;
-const API_BASE_URL: string = import.meta.env.VITE_API_URL || '/api';
 /* Without Cloudinary config, files are stored by our own backend instead */
 const USE_CLOUDINARY = Boolean(CLOUD_NAME && UPLOAD_PRESET);
-/* Origin of the backend when the API URL is absolute (mobile app), '' when proxied (web dev) */
-const API_ORIGIN = /^https?:\/\//.test(API_BASE_URL) ? new URL(API_BASE_URL).origin : '';
+import { API_ORIGIN } from './api';
 
 /* Per-document compression settings */
 const COMPRESS_OPTIONS: Record<string, { maxSizeMB: number; maxWidthOrHeight: number; initialQuality: number }> = {
@@ -85,20 +84,11 @@ async function uploadToBackend(fileToUpload: File, originalName: string, origina
   // Compressed images come back as image/jpeg; keep a matching extension so the server accepts them
   const name = fileToUpload.type === 'image/jpeg' ? originalName.replace(/\.[^.]+$/, '') + '.jpg' : originalName;
   fd.append('file', fileToUpload, name);
-
-  let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}/uploads`, { method: 'POST', body: fd });
-  } catch {
-    throw new Error('Cannot reach server. Check your connection.');
+    // Through the shared API client: sends the login token and renews it if it expired
+    const res = await api.post('/uploads', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return { url: `${API_ORIGIN}${res.data.data.url}`, publicId: res.data.data.url, bytes: res.data.data.bytes, originalBytes };
+  } catch (e) {
+    throw new Error(apiError(e, 'Upload failed'));
   }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body?.error || 'Upload failed');
-
-  return {
-    url: `${API_ORIGIN}${body.data.url}`,
-    publicId: body.data.url,
-    bytes: body.data.bytes,
-    originalBytes,
-  };
 }

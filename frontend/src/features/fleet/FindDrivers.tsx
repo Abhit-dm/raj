@@ -3,20 +3,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { BadgeCheck, LocateFixed, Phone, RefreshCw, UserRound } from 'lucide-react';
+import { BadgeCheck, LocateFixed, RefreshCw, UserRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Btn, Chip, Spinner } from '../../components/app/ui';
 import { useT } from '../../i18n';
 import { fleetService, fileUrl } from '../../services/api';
 import { getPosition } from '../../lib/device';
-import { VEHICLE_TYPES, vehicleKey } from '../../config/vehicles';
+import { ROUTE_TYPES, VEHICLE_TYPES, routeKey, vehicleKey } from '../../config/vehicles';
+import { CallButton, Stars, type DriverCard as Card } from './FleetBooking';
+import { PaywallSheet, useSubscription } from './SubscriptionPage';
 import { cn } from '../../lib/utils';
 import { useFleet } from './FleetHome';
 
-type NearbyDriver = {
-  id: string; name: string; photoUrl?: string | null; vehicleTypes: string[]; registrationType: string;
-  experienceYears: number | null; isAvailable: boolean; verified: boolean; phone: string | null;
-  latitude: number; longitude: number; distanceKm: number;
-};
+type NearbyDriver = Card & { latitude: number; longitude: number; distanceKm: number; registrationType: string };
 
 const RADII = [10, 25, 50, 100];
 const INDIA_CENTRE = { lat: 20.5937, lng: 78.9629 };
@@ -47,6 +46,10 @@ export const FindDrivers = () => {
   const [centre, setCentre] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(true);
   const [vehicleType, setVehicleType] = useState('');
+  const [routeType, setRouteType] = useState('');
+  const [paywall, setPaywall] = useState(false);
+  const navigate = useNavigate();
+  const { data: sub } = useSubscription();
   const [radiusKm, setRadiusKm] = useState(25);
   const [selected, setSelected] = useState<string | null>(null);
   const mapEl = useRef<HTMLDivElement>(null);
@@ -64,8 +67,8 @@ export const FindDrivers = () => {
   useEffect(locate, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { data: drivers = [], isFetching, refetch } = useQuery<NearbyDriver[]>({
-    queryKey: ['nearby', centre?.lat, centre?.lng, radiusKm, vehicleType],
-    queryFn: () => fleetService.nearbyDrivers({ lat: centre!.lat, lng: centre!.lng, radiusKm, vehicleType: vehicleType || undefined }).then((r) => r.data.data),
+    queryKey: ['nearby', centre?.lat, centre?.lng, radiusKm, vehicleType, routeType],
+    queryFn: () => fleetService.nearbyDrivers({ lat: centre!.lat, lng: centre!.lng, radiusKm, vehicleType: vehicleType || undefined, routeType: routeType || undefined }).then((r) => r.data.data),
     enabled: !!centre,
     refetchInterval: 60_000,
   });
@@ -126,6 +129,11 @@ export const FindDrivers = () => {
               <Chip key={code} selected={vehicleType === code} onClick={() => setVehicleType(code)}>{t(key)}</Chip>
             ))}
           </div>
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {ROUTE_TYPES.map(({ code, key }) => (
+              <Chip key={code} selected={routeType === code} onClick={() => setRouteType(routeType === code ? '' : code)}>{t(key)}</Chip>
+            ))}
+          </div>
         </div>
         <div className="absolute bottom-10 right-3 z-[600] flex flex-col gap-2">
           <button aria-label="My location" onClick={locate} className="pressable grid h-11 w-11 place-items-center rounded-full bg-white text-brand-navy shadow-card"><LocateFixed className="h-5 w-5" /></button>
@@ -156,18 +164,25 @@ export const FindDrivers = () => {
               {radiusKm < 100 && <Btn size="md" variant="outline" className="mt-3" onClick={() => setRadiusKm(RADII[RADII.indexOf(radiusKm) + 1])}>{t('search_radius', { d: RADII[RADII.indexOf(radiusKm) + 1] })}</Btn>}
             </div>
           ) : sorted.map((d) => (
-            <DriverCard key={d.id} d={d} selected={d.id === selected} onSelect={() => {
-              setSelected(d.id);
-              map.current?.flyTo([d.latitude, d.longitude], Math.max(map.current.getZoom(), 13), { duration: 0.6 });
-            }} />
+            <DriverCard key={d.id} d={d} selected={d.id === selected}
+              onLocked={() => setPaywall(true)}
+              onProfile={() => navigate(`/fleet/drivers/${d.id}`)}
+              onBook={() => (sub?.active ? navigate(`/fleet/drivers/${d.id}/book`) : setPaywall(true))}
+              onSelect={() => {
+                setSelected(d.id);
+                map.current?.flyTo([d.latitude, d.longitude], Math.max(map.current.getZoom(), 13), { duration: 0.6 });
+              }} />
           ))}
         </div>
       </section>
+      <PaywallSheet open={paywall} onClose={() => setPaywall(false)} />
     </div>
   );
 };
 
-const DriverCard = ({ d, selected, onSelect }: { d: NearbyDriver; selected: boolean; onSelect: () => void }) => {
+const DriverCard = ({ d, selected, onSelect, onLocked, onProfile, onBook }: {
+  d: NearbyDriver; selected: boolean; onSelect: () => void; onLocked: () => void; onProfile: () => void; onBook: () => void;
+}) => {
   const t = useT();
   return (
     <div className={cn('rounded-3xl bg-white p-3.5 shadow-card transition-shadow', selected && 'ring-2 ring-brand-orange')}>
@@ -182,26 +197,25 @@ const DriverCard = ({ d, selected, onSelect }: { d: NearbyDriver; selected: bool
           <span className="flex items-center gap-1.5">
             <span className="truncate text-[16px] font-bold text-brand-navy">{d.name}</span>
             {d.verified && <BadgeCheck className="h-[18px] w-[18px] shrink-0 text-brand-orange" />}
+            <Stars avg={d.ratingAvg} count={d.ratingCount} className="ml-auto shrink-0" />
           </span>
           <span className="block truncate text-[13px] text-slate-500">
             {d.vehicleTypes.slice(0, 3).map((v) => t(vehicleKey(v))).join(' · ')}
           </span>
-          <span className="mt-0.5 flex items-center gap-2 text-[12.5px]">
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px]">
             <span className="font-semibold text-brand-orange">{t('km_away', { d: d.distanceKm })}</span>
             {d.experienceYears != null && <span className="text-slate-400">· {t('years_exp', { n: d.experienceYears })}</span>}
+            {d.currentRoute && <span className="text-slate-400">· {t(routeKey(d.currentRoute))}</span>}
           </span>
         </span>
       </button>
       <div className="mt-3 flex items-center gap-2">
-        <span className={cn('flex-1 truncate text-[12.5px] font-semibold', d.isAvailable ? 'text-emerald-600' : 'text-slate-400')}>
-          {d.isAvailable ? `● ${t('available_now')}` : t('offline')}{!d.verified && ` · ${t('pending_verification')}`}
-        </span>
-        {d.phone ? (
-          <a href={`tel:+91${d.phone}`} className="pressable flex h-10 items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-[14px] font-bold text-white">
-            <Phone className="h-4 w-4" /> {t('call')}
-          </a>
-        ) : null}
+        <CallButton phone={d.phone} masked={d.phoneMasked} onLocked={onLocked} />
+        <button onClick={onProfile} className="pressable h-10 whitespace-nowrap rounded-xl px-2 text-[13px] font-semibold text-brand-navy hover:bg-slate-100">{t('view_profile')}</button>
+        <span className="flex-1" />
+        <button onClick={onBook} disabled={!d.verified} className="pressable h-10 whitespace-nowrap rounded-xl bg-gradient-to-r from-brand-orange to-brand-ember px-3.5 text-[14px] font-bold text-white shadow-gold disabled:opacity-40">{t('book_driver')}</button>
       </div>
+      {!d.verified && <p className="mt-2 text-[12px] text-slate-400">{t('pending_verification')}</p>}
     </div>
   );
 };

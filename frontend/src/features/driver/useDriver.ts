@@ -17,12 +17,19 @@ export type FullDriver = {
   profilePhotoUrl?: string | null; dateOfBirth?: string | null; mobileNumber: string;
   registrationType: 'DRIVER_ONLY' | 'DRIVER_WITH_VEHICLE'; verificationStatus: string;
   vehicleTypes: string[]; isAvailable: boolean; latitude?: number | null; longitude?: number | null;
+  preferredRoutes: string[]; currentRoute?: string | null; badgeNumber?: string | null; badgeExpiry?: string | null;
+  ratingAvg: number; ratingCount: number;
+  employments: Employment[];
   address?: { doorNumber: string; street: string; village: string; district: string; state: string; pinCode: string } | null;
   drivingLicence?: { licenceNumber: string; licenceClass: string; issuingAuthority: string; issueDate: string; expiryDate: string; stateOfIssue: string } | null;
   drivingExperience?: { totalYears: number; previousCompany?: string | null; preferredLocation?: string | null; willingLongDistance: boolean } | null;
   emergencyContact?: { contactName: string; contactNumber: string; relationship: string } | null;
   documents: DriverDoc[];
   vehicles: DriverVehicle[];
+};
+
+export type Employment = {
+  id: string; companyName: string; fleetSize?: number | null; ownerPhone?: string | null; experienceYears?: number | null; routes: string[];
 };
 
 export const useDriver = () =>
@@ -40,7 +47,7 @@ export const requiredDocs = (d: Pick<FullDriver, 'registrationType'>) => {
 
 const needsUpload = (doc?: DriverDoc) => !doc || doc.verificationStatus === 'RESUBMISSION_REQUIRED' || doc.verificationStatus === 'REJECTED';
 
-export type TaskId = 'address' | 'licence' | 'documents' | 'vehicle' | 'experience' | 'emergency';
+export type TaskId = 'address' | 'licence' | 'documents' | 'vehicle' | 'experience' | 'emergency' | 'routes' | 'badge' | 'employment';
 export type Task = { id: TaskId; label: TranslationKey; done: boolean; required: boolean; progress?: [number, number]; warn?: boolean };
 
 /* The remaining registration steps shown on the driver's home screen (mirrors the server's submit check) */
@@ -60,3 +67,10 @@ export const driverTasks = (d: FullDriver): Task[] => {
   );
   return tasks;
 };
+
+/* Optional profile details that help drivers get hired (added after sign-up) */
+export const extraTasks = (d: FullDriver): Task[] => [
+  { id: 'routes', label: 'task_routes', done: d.preferredRoutes.length > 0, required: false },
+  { id: 'badge', label: 'task_badge', done: !!d.badgeNumber, required: false },
+  { id: 'employment', label: 'task_employment', done: d.employments.length > 0, required: false },
+];

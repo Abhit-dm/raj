@@ -74,6 +74,20 @@ export const authService = {
 
 export const driverService = {
   getMe: () => api.get('/drivers/me'),
+  updateProfile: (data: { preferredRoutes?: string[]; badgeNumber?: string; badgeExpiry?: string | null }) => api.put('/drivers/me/profile', data),
+  setCurrentRoute: (route: string | null) => api.put('/drivers/me/route', { route }),
+  addEmployment: (data: object) => api.post('/drivers/me/employments', data),
+  updateEmployment: (id: string, data: object) => api.put(`/drivers/me/employments/${id}`, data),
+  deleteEmployment: (id: string) => api.delete(`/drivers/me/employments/${id}`),
+  openJobs: (params: { vehicleType?: string; routeType?: string; mine?: '1' }) => api.get('/drivers/jobs', { params }),
+  myApplications: () => api.get('/drivers/applications'),
+  apply: (jobId: string, note?: string) => api.post(`/drivers/jobs/${jobId}/apply`, { note }),
+  withdraw: (jobId: string) => api.delete(`/drivers/jobs/${jobId}/apply`),
+  bookings: () => api.get('/drivers/bookings'),
+  booking: (id: string) => api.get(`/drivers/bookings/${id}`),
+  bookingAction: (id: string, data: { action: 'ACCEPT' | 'DECLINE' | 'REPORT' | 'START' | 'END'; reason?: string; latitude?: number; longitude?: number; photoUrl?: string }) =>
+    api.put(`/drivers/bookings/${id}`, data),
+  ping: (id: string, latitude: number, longitude: number, speedKmh?: number | null) => api.post(`/drivers/bookings/${id}/location`, { latitude, longitude, speedKmh }),
   saveStep: (step: 1 | 2, data: object) => api.put(`/drivers/registration/step/${step}`, data),
   submit: () => api.post('/drivers/registration/submit'),
   updateLocation: (latitude: number, longitude: number) => api.put('/drivers/me/location', { latitude, longitude }),
@@ -93,6 +107,7 @@ export const vehicleService = {
 
 export const notificationService = {
   getAll: () => api.get('/notifications'),
+  unreadCount: () => api.get('/notifications/unread-count'),
   markAllRead: () => api.put('/notifications/read-all'),
 };
 
@@ -103,6 +118,26 @@ export const fleetService = {
   submit: () => api.post('/fleet/me/submit'),
   addVehicle: (data: object) => api.post('/fleet/vehicles', data),
   deleteVehicle: (id: string) => api.delete(`/fleet/vehicles/${id}`),
-  nearbyDrivers: (params: { lat: number; lng: number; radiusKm?: number; vehicleType?: string }) =>
+  nearbyDrivers: (params: { lat: number; lng: number; radiusKm?: number; vehicleType?: string; routeType?: string }) =>
     api.get('/fleet/drivers/nearby', { params }),
+  driverProfile: (id: string) => api.get(`/fleet/drivers/${id}`),
+  myJobs: () => api.get('/fleet/jobs'),
+  postJob: (data: object) => api.post('/fleet/jobs', data),
+  setJobStatus: (id: string, status: 'OPEN' | 'CLOSED') => api.put(`/fleet/jobs/${id}/status`, { status }),
+  applicants: (jobId: string) => api.get(`/fleet/jobs/${jobId}/applicants`),
+  decideApplicant: (appId: string, decision: 'ACCEPT' | 'REJECT') => api.put(`/fleet/applications/${appId}`, { decision }),
+  bookings: () => api.get('/fleet/bookings'),
+  booking: (id: string) => api.get(`/fleet/bookings/${id}`),
+  book: (data: object) => api.post('/fleet/bookings', data),
+  bookingAction: (id: string, action: 'CANCEL' | 'APPROVE_HANDOVER' | 'RELEASE', reason?: string) => api.put(`/fleet/bookings/${id}`, { action, reason }),
+  rate: (id: string, stars: number, comment?: string) => api.post(`/fleet/bookings/${id}/rating`, { stars, comment }),
+  subscription: () => api.get('/fleet/subscription'),
+  checkout: (method: 'PHONEPE' | 'CASH') => api.post('/fleet/subscription/checkout', { method }),
+  orderStatus: (orderId: string) => api.get(`/fleet/subscription/orders/${orderId}`),
 };
+
+/* 402 from the API means the action needs the fleet subscription */
+export const needsSubscription = (e: unknown) => (e as { response?: { status?: number } })?.response?.status === 402;
+
+/* ₹ from paise, e.g. 117882 -> "1,178.82" */
+export const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });

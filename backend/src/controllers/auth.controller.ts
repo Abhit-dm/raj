@@ -4,11 +4,13 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma';
 import { config } from '../config';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
+import { adultFrom, isAdult, ROUTE_TYPES } from '../lib/access';
 
 /* Indian mobile number: 10 digits starting 6-9 */
 const PHONE_RE = /^[6-9]\d{9}$/;
 const LANGUAGES = ['en', 'hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'gu', 'pa', 'or'];
-export const VEHICLE_TYPES = ['CAR', 'VAN', 'BUS', 'MINI_TRUCK', 'LORRY', 'TRUCK', 'TRAILER', 'TANKER', 'CRANE', 'TRACTOR', 'AUTO', 'AMBULANCE'];
+/* Display order agreed with the client (sprint 3) */
+export const VEHICLE_TYPES = ['TRUCK', 'LORRY', 'TRAILER', 'TANKER', 'MINI_TRUCK', 'BUS', 'VAN', 'CRANE', 'TRACTOR', 'AMBULANCE', 'CAR', 'AUTO'];
 
 const normalizePhone = (raw: unknown) => String(raw ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
 
@@ -27,24 +29,27 @@ const publicUser = (user: UserWithProfiles) => ({
   language: user.language,
 });
 
-const publicProfile = (user: UserWithProfiles) => {
-  if (user.driver) {
-    const d = user.driver;
-    return {
-      id: d.id, registrationId: d.registrationId, fullName: d.fullName, firstName: d.firstName, lastName: d.lastName,
-      mobileNumber: d.mobileNumber, registrationType: d.registrationType, vehicleTypes: d.vehicleTypes,
-      verificationStatus: d.verificationStatus,
-    };
-  }
-  if (user.fleetOwner) {
-    const f = user.fleetOwner;
-    return {
-      id: f.id, fullName: `${f.firstName} ${f.lastName}`.trim(), firstName: f.firstName, lastName: f.lastName,
-      mobileNumber: f.mobileNumber, verificationStatus: f.verificationStatus,
-    };
-  }
-  return null;
+const driverSummary = (user: UserWithProfiles) => {
+  const d = user.driver;
+  if (!d) return null;
+  return {
+    id: d.id, registrationId: d.registrationId, fullName: d.fullName, firstName: d.firstName, lastName: d.lastName,
+    mobileNumber: d.mobileNumber, registrationType: d.registrationType, vehicleTypes: d.vehicleTypes,
+    verificationStatus: d.verificationStatus,
+  };
 };
+
+const fleetSummary = (user: UserWithProfiles) => {
+  const f = user.fleetOwner;
+  if (!f) return null;
+  return {
+    id: f.id, fullName: `${f.firstName} ${f.lastName}`.trim(), firstName: f.firstName, lastName: f.lastName,
+    mobileNumber: f.mobileNumber, verificationStatus: f.verificationStatus,
+  };
+};
+
+/* `profile` is the main profile (driver first); a "driver with fleet" account also gets `fleetProfile` */
+const publicProfile = (user: UserWithProfiles) => driverSummary(user) ?? fleetSummary(user);
 
 const issueSession = async (user: UserWithProfiles) => {
   const accessToken = generateAccessToken({ userId: user.id, email: user.email ?? '', role: user.role });
@@ -52,7 +57,7 @@ const issueSession = async (user: UserWithProfiles) => {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
   await prisma.refreshToken.create({ data: { token: refreshToken, userId: user.id, expiresAt } });
-  return { accessToken, refreshToken, user: publicUser(user), profile: publicProfile(user) };
+  return { accessToken, refreshToken, user: publicUser(user), profile: publicProfile(user), fleetProfile: fleetSummary(user) };
 };
 
 const signSignupToken = (phone: string) =>
@@ -67,12 +72,15 @@ const readSignupToken = (token: unknown): string | null => {
   }
 };
 
-const parseDob = (value: unknown): Date | null => {
-  if (!value) return null;
-  const d = new Date(String(value));
-  if (Number.isNaN(d.getTime())) return null;
-  const age = (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
-  return age >= 18 && age <= 80 ? d : null;
+/* YYYY-MM-DD from the date picker. Returns the date, or why it can't be used. */
+const parseDob = (value: unknown): { dob: Date } | { error: string } => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''));
+  if (!m) return { error: 'Enter your date of birth' };
+  const dob = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  if (Number.isNaN(dob.getTime()) || dob.getUTCDate() !== +m[3]) return { error: 'Enter a valid date of birth' };
+  if (!isAdult(dob)) return { error: `You can register from ${adultFrom(dob).toISOString().slice(0, 10)}, when you turn 18` };
+  if (Date.now() - dob.getTime() > 80 * 365.25 * 864e5) return { error: 'Enter a valid date of birth' };
+  return { dob };
 };
 
 const cleanName = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
@@ -120,57 +128,57 @@ export class AuthController {
       const phone = readSignupToken(req.body?.signupToken);
       if (!phone) { res.status(401).json({ success: false, error: 'Your verification expired. Please verify your number again.' }); return; }
 
-      const role = req.body?.role === 'FLEET_OWNER' ? 'FLEET_OWNER' : req.body?.role === 'DRIVER' ? 'DRIVER' : null;
+      const role = ['DRIVER', 'FLEET_OWNER', 'DRIVER_FLEET'].includes(req.body?.role) ? (req.body.role as 'DRIVER' | 'FLEET_OWNER' | 'DRIVER_FLEET') : null;
       const firstName = cleanName(req.body?.firstName);
       const lastName = cleanName(req.body?.lastName);
-      const dob = parseDob(req.body?.dateOfBirth);
+      const dobResult = parseDob(req.body?.dateOfBirth);
       const language = LANGUAGES.includes(req.body?.language) ? req.body.language : 'en';
       const permissions = typeof req.body?.permissions === 'object' && req.body.permissions ? req.body.permissions : undefined;
 
-      if (!role) { res.status(400).json({ success: false, error: 'Choose driver or fleet owner' }); return; }
+      if (!role) { res.status(400).json({ success: false, error: 'Choose driver, fleet owner, or driver with fleet' }); return; }
       if (firstName.length < 2 || lastName.length < 1) { res.status(400).json({ success: false, error: 'Enter your first and last name' }); return; }
-      if (!dob) { res.status(400).json({ success: false, error: 'Enter a valid date of birth (age 18 to 80)' }); return; }
+      if ('error' in dobResult) { res.status(400).json({ success: false, error: dobResult.error, code: 'DOB' }); return; }
+      const dob = dobResult.dob;
 
       if (await prisma.user.findUnique({ where: { phone } })) {
         res.status(409).json({ success: false, error: 'This number is already registered. Please log in.' }); return;
       }
 
-      let created;
-      if (role === 'DRIVER') {
-        const registrationType = req.body?.registrationType === 'DRIVER_WITH_VEHICLE' ? 'DRIVER_WITH_VEHICLE' : 'DRIVER_ONLY';
-        const vehicleTypes: string[] = Array.isArray(req.body?.vehicleTypes)
-          ? req.body.vehicleTypes.filter((v: unknown) => VEHICLE_TYPES.includes(String(v)))
-          : [];
-        if (vehicleTypes.length === 0) { res.status(400).json({ success: false, error: 'Select at least one vehicle you can drive' }); return; }
+      const isDriver = role === 'DRIVER' || role === 'DRIVER_FLEET';
+      const isFleet = role === 'FLEET_OWNER' || role === 'DRIVER_FLEET';
+      const registrationType = req.body?.registrationType === 'DRIVER_WITH_VEHICLE' ? 'DRIVER_WITH_VEHICLE' : 'DRIVER_ONLY';
+      const vehicleTypes: string[] = Array.isArray(req.body?.vehicleTypes)
+        ? [...new Set<string>(req.body.vehicleTypes.filter((v: unknown) => VEHICLE_TYPES.includes(String(v))))]
+        : [];
+      const preferredRoutes: string[] = Array.isArray(req.body?.preferredRoutes)
+        ? [...new Set<string>(req.body.preferredRoutes.filter((v: unknown) => ROUTE_TYPES.includes(String(v))))]
+        : [];
+      if (isDriver && vehicleTypes.length === 0) { res.status(400).json({ success: false, error: 'Select at least one vehicle you can drive' }); return; }
 
-        created = await prisma.user.create({
-          data: {
-            phone, role, language, permissions,
+      const created = await prisma.user.create({
+        data: {
+          phone, role, language, permissions,
+          ...(isDriver ? {
             driver: {
               create: {
                 firstName, lastName, fullName: `${firstName} ${lastName}`, dateOfBirth: dob,
-                mobileNumber: phone, registrationType, vehicleTypes,
+                mobileNumber: phone, registrationType, vehicleTypes, preferredRoutes,
                 registrationId: `RW-${Date.now()}`,
               },
             },
-          },
-          include: { driver: true, fleetOwner: true },
-        });
+          } : {}),
+          ...(isFleet ? { fleetOwner: { create: { firstName, lastName, dateOfBirth: dob, mobileNumber: phone } } } : {}),
+        },
+        include: { driver: true, fleetOwner: true },
+      });
+      if (created.driver) {
         await prisma.notification.create({
           data: {
-            driverId: created.driver!.id,
+            driverId: created.driver.id,
             title: 'Welcome to RajWorthman!',
             message: 'Your account is ready. Complete the remaining steps on your home screen to get verified.',
             type: 'REGISTRATION',
           },
-        });
-      } else {
-        created = await prisma.user.create({
-          data: {
-            phone, role, language, permissions,
-            fleetOwner: { create: { firstName, lastName, dateOfBirth: dob, mobileNumber: phone } },
-          },
-          include: { driver: true, fleetOwner: true },
         });
       }
 
@@ -245,7 +253,7 @@ export class AuthController {
     try {
       const user = await findUserWithProfiles({ id: req.user!.userId });
       if (!user) { res.status(404).json({ success: false, error: 'User not found' }); return; }
-      res.json({ success: true, data: { user: publicUser(user), profile: publicProfile(user) } });
+      res.json({ success: true, data: { user: publicUser(user), profile: publicProfile(user), fleetProfile: fleetSummary(user) } });
     } catch {
       res.status(500).json({ success: false, error: 'Failed to fetch user' });
     }

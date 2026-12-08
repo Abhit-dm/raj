@@ -4,6 +4,8 @@ import { prisma } from '../lib/prisma';
 import bcrypt from 'bcryptjs';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
 import { VEHICLE_TYPES } from './auth.controller';
+import { activatePayment } from './subscription.controller';
+import { adultFrom, isAdult, notify } from '../lib/access';
 
 const DOC_LABELS: Record<string, string> = {
   AADHAAR_CARD: 'Aadhaar card',
@@ -61,17 +63,24 @@ export class AdminController {
       const keys = Object.keys(BUCKETS);
       const counts = await Promise.all(keys.map((k) => prisma.driver.count({ where: BUCKETS[k] })));
       const drivers = Object.fromEntries(keys.map((k, i) => [k, counts[i]]));
-      const [fleetTotal, fleetPending, fleetApproved, fleetVehicles] = await Promise.all([
+      const now = new Date();
+      const [fleetTotal, fleetPending, fleetApproved, fleetVehicles, subscribers, pendingCash, openJobs, activeTrips] = await Promise.all([
         prisma.fleetOwner.count(),
         prisma.fleetOwner.count({ where: { verificationStatus: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
         prisma.fleetOwner.count({ where: { verificationStatus: 'APPROVED' } }),
         prisma.fleetVehicle.count(),
+        prisma.fleetOwner.count({ where: { subscriptions: { some: { startsAt: { lte: now }, endsAt: { gt: now } } } } }),
+        prisma.payment.count({ where: { method: 'CASH', status: 'PENDING' } }),
+        prisma.jobPost.count({ where: { status: 'OPEN' } }),
+        prisma.booking.count({ where: { status: { in: ['ACCEPTED', 'REPORTED', 'HANDOVER_APPROVED', 'IN_TRIP'] } } }),
       ]);
       res.json({
         success: true,
         data: {
           drivers,
-          fleet: { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles },
+          fleet: { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles, subscribers },
+          payments: { pendingCash },
+          work: { openJobs, activeTrips },
           // kept for the sprint 1 screens
           total: drivers.all, submitted: drivers.completed, approved: drivers.approved, rejected: drivers.rejected,
         },
@@ -122,7 +131,8 @@ export class AdminController {
           emergencyContact: true,
           documents: { orderBy: { uploadedAt: 'asc' } },
           vehicles: true,
-          user: { select: { email: true, phone: true, language: true, createdAt: true } },
+          employments: { orderBy: { createdAt: 'desc' } },
+          user: { select: { email: true, phone: true, language: true, createdAt: true, role: true } },
         },
       });
       if (!driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
@@ -144,6 +154,7 @@ export class AdminController {
       if (!/^[6-9]\d{9}$/.test(phone)) { res.status(400).json({ success: false, error: 'Enter a valid 10-digit mobile number' }); return; }
       if (firstName.length < 2 || !lastName) { res.status(400).json({ success: false, error: 'First and last name are required' }); return; }
       if (dob && Number.isNaN(dob.getTime())) { res.status(400).json({ success: false, error: 'Invalid date of birth' }); return; }
+      if (dob && !isAdult(dob)) { res.status(400).json({ success: false, error: `The driver can be registered from ${adultFrom(dob).toISOString().slice(0, 10)}, when they turn 18` }); return; }
       if (vehicleTypes.length === 0) { res.status(400).json({ success: false, error: 'Select at least one vehicle type' }); return; }
 
       const user = await prisma.user.create({
@@ -278,7 +289,12 @@ export class AdminController {
   getFleetOwner = async (req: Request, res: Response): Promise<void> => {
     const owner = await prisma.fleetOwner.findUnique({
       where: { id: String(req.params.id) },
-      include: { vehicles: { orderBy: { createdAt: 'desc' } }, user: { select: { phone: true, language: true, createdAt: true } } },
+      include: {
+        vehicles: { orderBy: { createdAt: 'desc' } },
+        user: { select: { phone: true, language: true, createdAt: true, role: true } },
+        subscriptions: { orderBy: { endsAt: 'desc' }, take: 1 },
+        jobs: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, title: true, status: true, createdAt: true } },
+      },
     });
     if (!owner) { res.status(404).json({ success: false, error: 'Fleet owner not found' }); return; }
     res.json({ success: true, data: owner });
@@ -305,6 +321,44 @@ export class AdminController {
       });
       res.json({ success: true, data: owner });
     } catch { res.status(500).json({ success: false, error: 'Failed to update status' }); }
+  };
+
+  /* ── Payments: cash collected offline is confirmed here ── */
+  getPayments = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { status, method } = req.query as Record<string, string>;
+      const where: Prisma.PaymentWhereInput = {};
+      if (['PENDING', 'SUCCESS', 'FAILED', 'CANCELLED'].includes(status)) where.status = status as Prisma.PaymentWhereInput['status'];
+      if (['CASH', 'PHONEPE'].includes(method)) where.method = method;
+      const payments = await prisma.payment.findMany({
+        where, orderBy: { createdAt: 'desc' }, take: 200,
+        include: { owner: { select: { id: true, firstName: true, lastName: true, companyName: true, mobileNumber: true } }, subscription: { select: { startsAt: true, endsAt: true } } },
+      });
+      res.json({ success: true, data: payments });
+    } catch { res.status(500).json({ success: false, error: 'Failed to fetch payments' }); }
+  };
+
+  decidePayment = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const decision = req.body?.decision === 'CONFIRM' ? 'CONFIRM' : req.body?.decision === 'REJECT' ? 'REJECT' : null;
+      if (!decision) { res.status(400).json({ success: false, error: 'Invalid decision' }); return; }
+      const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
+      if (!payment) { res.status(404).json({ success: false, error: 'Payment not found' }); return; }
+      if (payment.method !== 'CASH') { res.status(400).json({ success: false, error: 'Only cash payments are confirmed by hand' }); return; }
+      if (payment.status !== 'PENDING') { res.status(409).json({ success: false, error: 'This payment was already handled' }); return; }
+      if (decision === 'CONFIRM') {
+        const sub = await activatePayment(payment.id, { confirmedBy: req.user!.userId, confirmedAt: new Date() });
+        notify({ fleetOwnerId: payment.ownerId }, 'Subscription active', `Cash payment received. Your subscription is active until ${sub.endsAt.toDateString()}.`, 'PAYMENT', '/fleet/subscription');
+      } else {
+        await prisma.payment.update({ where: { id: payment.id }, data: { status: 'CANCELLED', confirmedBy: req.user!.userId, confirmedAt: new Date() } });
+        notify({ fleetOwnerId: payment.ownerId }, 'Cash payment not confirmed', 'We could not confirm your cash payment. Please contact support or pay again.', 'PAYMENT', '/fleet/subscription');
+      }
+      await prisma.auditLog.create({ data: { userId: req.user!.userId, action: `PAYMENT_${decision}`, entity: 'Payment', entityId: payment.id, ipAddress: req.ip } });
+      res.json({ success: true });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, error: 'Failed to update payment' });
+    }
   };
 
   /* ── Seed admin user (one-time setup) ── */

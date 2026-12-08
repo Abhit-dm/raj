@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, FileText, Globe, Headphones, LogOut, Phone, Truck } from 'lucide-react';
+import { Bell, Crown, FileText, Globe, Headphones, LogOut, Phone, Truck } from 'lucide-react';
+import { ModeSwitch } from './AppLayout';
 import { ListRow, StatusPill } from '../../components/app/ui';
 import { SteeringWheel } from '../../components/app/Brand';
 import { useToast } from '../../components/ui/Toast';
@@ -17,10 +18,12 @@ export const ProfilePage = () => {
   const toast = useToast();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user, profile, logout } = useAuthStore();
+  const { user, profile: driverOrMain, fleetProfile, mode, logout } = useAuthStore();
   const lang = useLangStore((s) => s.lang);
   const [langOpen, setLangOpen] = useState(false);
-  const isDriver = user?.role === 'DRIVER';
+  // "Driver with fleet" accounts see the profile of the app they are in
+  const isDriver = user?.role === 'DRIVER' || (user?.role === 'DRIVER_FLEET' && mode === 'driver');
+  const profile = !isDriver && user?.role === 'DRIVER_FLEET' ? fleetProfile ?? driverOrMain : driverOrMain;
   const name = profile?.fullName ?? '';
   const phone = user?.phone ?? profile?.mobileNumber ?? '';
 
@@ -42,6 +45,7 @@ export const ProfilePage = () => {
             <p className="mt-0.5 flex items-center gap-1.5 text-[14px] text-white/70"><Phone className="h-3.5 w-3.5" /> +91 {phone}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold">{isDriver ? t('driver_only') : t('fleet_owner_label')}</span>
+              <ModeSwitch />
               {profile?.verificationStatus && (
                 <StatusPill status={profile.verificationStatus} label={t(`status_${profile.verificationStatus}` as TranslationKey)} />
               )}
@@ -59,7 +63,11 @@ export const ProfilePage = () => {
               <ListRow icon={<Bell className="h-5 w-5" />} title={t('notifications')} onClick={() => navigate('/driver/alerts')} />
             </>
           ) : (
-            <ListRow icon={<Truck className="h-5 w-5" />} title={t('my_fleet')} onClick={() => navigate('/fleet')} />
+            <>
+              <ListRow icon={<Truck className="h-5 w-5" />} title={t('my_fleet')} onClick={() => navigate('/fleet')} />
+              <ListRow icon={<Crown className="h-5 w-5" />} title={t('subscription')} onClick={() => navigate('/fleet/subscription')} />
+              <ListRow icon={<Bell className="h-5 w-5" />} title={t('notifications')} onClick={() => navigate('/fleet/alerts')} />
+            </>
           )}
           {CONTACT.phone && (
             <ListRow icon={<Headphones className="h-5 w-5" />} title={t('help')} sub={CONTACT.phone} onClick={() => { window.location.href = `tel:${CONTACT.phone}`; }} />

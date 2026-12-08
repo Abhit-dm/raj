@@ -44,6 +44,7 @@ export const AdminLoginPage = () => {
     try {
       const res = await adminService.login(email, password);
       localStorage.setItem('adminToken', res.data.data.accessToken);
+      localStorage.setItem('adminRefreshToken', res.data.data.refreshToken);
       navigate('/admin/drivers?bucket=completed');
     } catch (err) {
       setError((err as { response?: { status?: number } })?.response?.status === 401 ? 'Invalid email or password' : apiError(err));

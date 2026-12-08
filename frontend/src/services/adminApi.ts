@@ -9,13 +9,35 @@ adminApi.interceptors.request.use((config) => {
   return config;
 });
 
+/* Access tokens last 15 minutes: renew with the refresh token instead of logging the admin out */
+let refreshing: Promise<string> | null = null;
+const signOut = () => {
+  localStorage.removeItem('adminToken');
+  localStorage.removeItem('adminRefreshToken');
+  if (window.location.pathname !== '/admin/login') window.location.href = '/admin/login';
+};
+
 adminApi.interceptors.response.use(
   (r) => r,
-  (err) => {
-    if (err.response?.status === 401 || err.response?.status === 403) {
-      localStorage.removeItem('adminToken');
-      if (window.location.pathname !== '/admin/login') window.location.href = '/admin/login';
+  async (err) => {
+    const original = err.config;
+    const refreshToken = localStorage.getItem('adminRefreshToken');
+    if (err.response?.status === 401 && refreshToken && !original._retry && !original.url?.includes('/admin/login')) {
+      original._retry = true;
+      try {
+        refreshing ??= axios.post(`${API_BASE_URL}/auth/refresh`, { refreshToken }).then((res) => {
+          localStorage.setItem('adminToken', res.data.data.accessToken);
+          localStorage.setItem('adminRefreshToken', res.data.data.refreshToken);
+          return res.data.data.accessToken as string;
+        }).finally(() => { refreshing = null; });
+        original.headers.Authorization = `Bearer ${await refreshing}`;
+        return adminApi(original);
+      } catch {
+        signOut();
+        return Promise.reject(err);
+      }
     }
+    if (err.response?.status === 401 || err.response?.status === 403) signOut();
     return Promise.reject(err);
   },
 );
@@ -33,4 +55,6 @@ export const adminService = {
   getFleetOwners: (params: { status?: string; search?: string }) => adminApi.get('/admin/fleet-owners', { params }),
   getFleetOwner: (id: string) => adminApi.get(`/admin/fleet-owners/${id}`),
   updateFleetOwnerStatus: (id: string, status: string, rejectionReason?: string) => adminApi.put(`/admin/fleet-owners/${id}/status`, { status, rejectionReason }),
+  getPayments: (params: { status?: string; method?: string }) => adminApi.get('/admin/payments', { params }),
+  decidePayment: (id: string, decision: 'CONFIRM' | 'REJECT') => adminApi.put(`/admin/payments/${id}`, { decision }),
 };

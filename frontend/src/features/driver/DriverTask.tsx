@@ -9,6 +9,7 @@ import { driverService, vehicleService, apiError } from '../../services/api';
 import { INDIAN_STATES, VEHICLE_TYPES } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
 import { useDriver, type FullDriver } from './useDriver';
+import { BadgeTask, EmploymentTask, RoutesTask } from './DriverProfileExtras';
 
 type Values = Record<string, string>;
 type FieldDef = {
@@ -137,6 +138,9 @@ export const DriverTask = () => {
   const { task = '' } = useParams();
   const def = TASKS[task];
   const { data: d, isLoading } = useDriver();
+  if (task === 'routes') return <RoutesTask />;
+  if (task === 'badge') return <BadgeTask />;
+  if (task === 'employment') return <EmploymentTask />;
   if (!def) return <Navigate to="/driver" replace />;
   if (isLoading || !d) return <><TopBar /><Spinner /></>;
   return <TaskForm key={task} def={def} driver={d} />;

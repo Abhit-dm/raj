@@ -30,5 +30,7 @@ router.put('/documents/:id', ctrl.reviewDocument);
 router.get('/fleet-owners', ctrl.getFleetOwners);
 router.get('/fleet-owners/:id', ctrl.getFleetOwner);
 router.put('/fleet-owners/:id/status', ctrl.updateFleetOwnerStatus);
+router.get('/payments', ctrl.getPayments);
+router.put('/payments/:id', ctrl.decidePayment);
 
 export default router;

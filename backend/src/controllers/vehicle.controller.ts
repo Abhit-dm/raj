@@ -74,7 +74,17 @@ export class VehicleController {
       if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
       const vehicle = await prisma.vehicle.findFirst({ where: { id: String(req.params.id), driverId: user.driver.id } });
       if (!vehicle) { res.status(404).json({ success: false, error: 'Vehicle not found' }); return; }
-      const updated = await prisma.vehicle.update({ where: { id: vehicle.id }, data: pickVehicleFields(req.body ?? {}) });
+      const fields = pickVehicleFields(req.body ?? {});
+      const changed = Object.entries(fields).some(([k, v]) => (vehicle as Record<string, unknown>)[k] !== v);
+      // A verified vehicle that changes goes back to the admin team, together with its RC
+      const reverify = changed && vehicle.verificationStatus === 'VERIFIED';
+      const updated = await prisma.vehicle.update({
+        where: { id: vehicle.id },
+        data: { ...fields, ...(reverify ? { verificationStatus: 'PENDING' as const } : {}) },
+      });
+      if (reverify) {
+        await prisma.driverDocument.updateMany({ where: { driverId: user.driver.id, documentType: 'RC_BOOK', verificationStatus: 'VERIFIED' }, data: { verificationStatus: 'PENDING' } });
+      }
       res.json({ success: true, data: updated });
     } catch (e) {
       if (isDuplicateError(e)) { res.status(409).json({ success: false, error: 'A vehicle with this registration number already exists' }); return; }

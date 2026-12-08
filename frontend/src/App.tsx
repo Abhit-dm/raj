@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Capacitor } from '@capacitor/core';
-import { ToastProvider } from './components/ui/Toast';
+import { ToastProvider, useToast } from './components/ui/Toast';
+import { useHardwareBack } from './lib/backNav';
+import { useT } from './i18n';
 import { AppRoutes } from './routes/AppRoutes';
 import { BrandStyles } from './components/app/Brand';
 import { SplashIntro } from './components/app/SplashIntro';
@@ -24,6 +26,15 @@ const shouldShowSplash = () => {
   return true;
 };
 
+/* Android back button: closes sheets, goes back a screen, and asks twice before leaving the app */
+const BackButton = () => {
+  const toast = useToast();
+  const t = useT();
+  const hint = useCallback(() => toast.info(t('back_exit')), [toast, t]);
+  useHardwareBack(hint);
+  return null;
+};
+
 function App() {
   const [splash, setSplash] = useState(shouldShowSplash);
   const done = useCallback(() => setSplash(false), []);
@@ -32,6 +43,7 @@ function App() {
       <ToastProvider>
         <BrandStyles />
         <BrowserRouter>
+          <BackButton />
           <AppRoutes />
         </BrowserRouter>
         {splash && <SplashIntro onDone={done} />}

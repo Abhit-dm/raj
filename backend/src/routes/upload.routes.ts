@@ -1,14 +1,14 @@
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { upload } from '../middlewares/upload.middleware';
+import { authenticate } from '../middlewares/auth.middleware';
 
 // Local file storage used when the frontend has no Cloudinary config.
-// Not behind `authenticate` because the registration wizard uploads the profile photo
-// before the account exists; abuse is bounded by the file filter, size cap and this limiter.
+// Since sprint 2 every upload happens after sign-in, so a valid login is required.
 const router = Router();
 const uploadLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, message: { success: false, error: 'Too many uploads, try again later.' } });
 
-router.post('/', uploadLimiter, (req: Request, res: Response) => {
+router.post('/', authenticate, uploadLimiter, (req: Request, res: Response) => {
   upload.single('file')(req, res, (err: unknown) => {
     if (err) {
       const message = err instanceof Error ? err.message : 'Upload failed';

@@ -2,6 +2,37 @@
 
 All notable changes to RajWorthman are recorded here.
 
+## [0.0.3] — 2026-12-08 · Sprint 3
+
+Jobs, bookings, live trips and the fleet owner subscription.
+
+### Added
+- **Back button** that stays inside the app: it closes open panels first, then goes to the previous screen (or the screen's parent). On a home tab you press back twice to exit.
+- **Driver with Fleet** sign-up option: one account with both the driver and fleet owner apps, and a switch between them.
+- **Permissions screen** text written separately for drivers and fleet owners.
+- **Under-18 hold**: the sign-up screen shows the exact date the person can register (their 18th birthday) and opens on that day.
+- **Driver profile additions** (after sign-up, under "Get more work"): preferred routes (local, intercity, interstate), driver badge, previous fleet owners (company, fleet size, owner phone, experience, routes).
+- **Driving now**: drivers set the route type they are working on, and fleet owners see it on the map.
+- **Jobs**: fleet owners post jobs, and drivers browse, filter and apply with a message. Owners hire from the applicants.
+- **Bookings and trips**: owner books a driver, then the driver accepts, reports at the vehicle (photo + live location), the owner approves the handover, the trip runs with live tracking, the owner releases the driver and rates them. A booked driver is hidden from other owners until released.
+- **Star ratings and reviews** on driver cards and profiles.
+- **Fleet owner subscription**: ₹999 + 18% GST (₹1,178.82) for 30 days. It is needed to post jobs, book drivers and see full phone numbers (others see only the last 3 digits). Payment is by PhonePe (ready, waiting for merchant keys) or cash, which an admin confirms.
+- **Notifications** for fleet owners (applicants, booking replies, trip updates, payments). Tapping one opens the related screen.
+- **Admin**: Payments page to confirm or reject cash, subscription and trip counts in the sidebar, and a work profile (rating, routes, badge, previous employers) on driver details. Admin sessions now renew instead of ending after 15 minutes.
+- Map filter order: truck, lorry, trailer, tanker, mini truck, bus, van, crane, tractor, ambulance, car, auto.
+
+### Fixed (from the v0.0.2 report)
+- Drivers who switch to Offline are no longer shown to fleet owners.
+- File uploads need a login, and documents, vehicle photos and trip photos must be files uploaded to our server.
+- Verified documents of an approved driver can't be swapped. A changed verified vehicle goes back for review with its RC.
+- A duplicate licence number shows a clear message.
+- Sprint-1 drivers (email sign-up) get their mobile number as login, so they can sign in with OTP.
+- iOS: location permission text added.
+- Removed unused old API routes (dashboard, document upload/delete/resubmit, driver profile edit, vehicle delete).
+
+### Database
+- Two new migrations (`20261208090000_sprint3_enums`, `20261208090100_sprint3_jobs_bookings_payments`). They add tables and columns, and fill in the login phone and empty lists for older rows. No data is removed.
+
 ## [0.0.2] — 2026-11-23 · Sprint 2
 
 The driver app is now a proper mobile app, and fleet owners can join.

@@ -7,7 +7,8 @@ const ctrl = new NotificationController();
 
 router.use(authenticate);
 router.get('/', ctrl.getAll);
-router.put('/:id/read', ctrl.markRead);
+router.get('/unread-count', ctrl.unreadCount);
 router.put('/read-all', ctrl.markAllRead);
+router.put('/:id/read', ctrl.markRead);
 
 export default router;

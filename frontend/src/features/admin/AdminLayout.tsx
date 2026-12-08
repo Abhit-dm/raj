@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ClipboardCheck, FileClock, FileWarning, LogOut, Menu, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
+import { BadgeCheck, Building2, ClipboardCheck, IndianRupee, FileClock, FileWarning, LogOut, Menu, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
 import { adminService } from '../../services/adminApi';
 import { SteeringWheel } from '../../components/app/Brand';
 import { cn } from '../../lib/utils';
 
 export type AdminStats = {
+  payments: { pendingCash: number };
+  work: { openJobs: number; activeTrips: number };
   drivers: Record<'all' | 'incomplete' | 'completed' | 'rc_pending' | 'resubmission' | 'approved' | 'rejected', number>;
-  fleet: { total: number; pending: number; approved: number; vehicles: number };
+  fleet: { total: number; pending: number; approved: number; vehicles: number; subscribers: number };
 };
 
 export const useAdminStats = () =>
@@ -51,7 +53,7 @@ export const AdminLayout = () => {
   const bucket = new URLSearchParams(location.search).get('bucket') ?? 'all';
   const onDrivers = location.pathname === '/admin/drivers';
   const close = () => setOpen(false);
-  const logout = () => { localStorage.removeItem('adminToken'); navigate('/admin/login'); };
+  const logout = () => { localStorage.removeItem('adminToken'); localStorage.removeItem('adminRefreshToken'); navigate('/admin/login'); };
 
   const sidebar = (
     <aside className="flex h-full w-72 flex-col bg-gradient-to-b from-brand-navy to-brand-ink text-white">
@@ -79,6 +81,12 @@ export const AdminLayout = () => {
             active={location.pathname.startsWith('/admin/fleet-owners') && !location.search.includes('pending')} onClick={close} />
           <SideLink to="/admin/fleet-owners?status=pending" icon={FileClock} label="Waiting approval" count={stats?.fleet.pending}
             active={location.pathname === '/admin/fleet-owners' && location.search.includes('pending')} onClick={close} />
+        </div>
+        <div className="space-y-1">
+          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Subscriptions</p>
+          <SideLink to="/admin/payments?tab=cash" icon={IndianRupee} label="Payments" count={stats?.payments.pendingCash}
+            active={location.pathname === '/admin/payments'} onClick={close} />
+          <p className="px-3 pt-1 text-[12px] text-slate-500">{stats ? `${stats.fleet.subscribers} active · ${stats.work.openJobs} open jobs · ${stats.work.activeTrips} trips running` : ''}</p>
         </div>
       </nav>
 

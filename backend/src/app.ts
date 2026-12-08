@@ -8,11 +8,11 @@ import authRoutes from './routes/auth.routes';
 import driverRoutes from './routes/driver.routes';
 import documentRoutes from './routes/document.routes';
 import vehicleRoutes from './routes/vehicle.routes';
-import dashboardRoutes from './routes/dashboard.routes';
 import notificationRoutes from './routes/notification.routes';
 import adminRoutes from './routes/admin.routes';
 import uploadRoutes from './routes/upload.routes';
 import fleetRoutes from './routes/fleet.routes';
+import { SubscriptionController } from './controllers/subscription.controller';
 
 const app = express();
 
@@ -66,11 +66,12 @@ app.use('/api/auth', authRoutes);
 app.use('/api/drivers', driverRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/vehicles', vehicleRoutes);
-app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/fleet', fleetRoutes);
+// PhonePe server-to-server payment callback (verified inside)
+app.post('/api/payments/phonepe/webhook', new SubscriptionController().phonePeWebhook);
 
 app.get('/api/health', (_req, res) => {
   res.json({ success: true, message: 'RajWorthman API is running', timestamp: new Date().toISOString() });

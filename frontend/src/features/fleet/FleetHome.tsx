@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BadgeCheck, ChevronRight, Clock3, MapPin, Plus, Send, Trash2, Truck } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Bell, ChevronRight, Clock3, Crown, MapPin, Plus, Send, Trash2, Truck } from 'lucide-react';
+import { format } from 'date-fns';
+import { ModeSwitch, useUnreadCount } from '../app/AppLayout';
 import { Btn, Card, EmptyState, Sheet, Spinner, StatusPill } from '../../components/app/ui';
 import { SteeringWheel } from '../../components/app/Brand';
 import { useToast } from '../../components/ui/Toast';
@@ -19,6 +21,7 @@ export type FleetVehicle = {
 export type FleetOwner = {
   id: string; firstName: string; lastName: string; mobileNumber: string; companyName?: string | null; city?: string | null;
   verificationStatus: string; rejectionReason?: string | null; latitude?: number | null; longitude?: number | null; vehicles: FleetVehicle[];
+  subscription: { active: boolean; endsAt: string | null };
 };
 
 export const useFleet = () =>
@@ -30,6 +33,8 @@ export const FleetHome = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const setProfile = useAuthStore((s) => s.setProfile);
+  const role = useAuthStore((s) => s.user?.role);
+  const { data: unread = 0 } = useUnreadCount();
   const { data: f, isLoading } = useFleet();
   const [removing, setRemoving] = useState<FleetVehicle | null>(null);
 
@@ -40,7 +45,7 @@ export const FleetHome = () => {
   const submit = useMutation({
     mutationFn: () => fleetService.submit(),
     onSuccess: (res) => {
-      setProfile({ verificationStatus: res.data.data.verificationStatus });
+      if (role === 'FLEET_OWNER') setProfile({ verificationStatus: res.data.data.verificationStatus });
       qc.invalidateQueries({ queryKey: ['fleet-me'] });
       toast.success(t('sent_title'), t('sent_sub'));
     },
@@ -63,6 +68,11 @@ export const FleetHome = () => {
         <p className="text-[14px] text-white/60">{t('hello')} 👋</p>
         <h1 className="truncate font-display text-[24px] font-bold">{f.firstName}</h1>
         <p className="mt-0.5 text-[13px] text-white/60">{f.companyName || t('fleet_hello_sub')}</p>
+        <ModeSwitch className="mt-2" />
+        <button onClick={() => navigate('/fleet/alerts')} aria-label={t('notifications')} className="pressable absolute right-4 grid h-11 w-11 place-items-center rounded-full bg-white/10" style={{ top: 'calc(env(safe-area-inset-top) + 16px)' }}>
+          <Bell className="h-5 w-5" />
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10.5px] font-bold">{unread > 9 ? '9+' : unread}</span>}
+        </button>
       </header>
 
       <div className="relative z-10 -mt-10 space-y-4 px-4">
@@ -74,6 +84,17 @@ export const FleetHome = () => {
             <span className="block text-[13.5px] text-white/85">{t('find_drivers_sub')}</span>
           </span>
           <ChevronRight className="h-6 w-6" />
+        </button>
+
+        <button onClick={() => navigate('/fleet/subscription')} className={cn('pressable flex w-full items-center gap-3 rounded-3xl p-4 text-left shadow-card', f.subscription.active ? 'bg-white' : 'bg-brand-navy text-white')}>
+          <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-2xl', f.subscription.active ? 'bg-emerald-50 text-emerald-600' : 'bg-white/10 text-orange-300')}><Crown className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className={cn('block text-[15px] font-bold', f.subscription.active ? 'text-brand-navy' : 'text-white')}>{t('sub_title')}</span>
+            <span className={cn('block text-[13px]', f.subscription.active ? 'text-emerald-700' : 'text-white/70')}>
+              {f.subscription.active && f.subscription.endsAt ? t('sub_active', { d: format(new Date(f.subscription.endsAt), 'd MMM yyyy') }) : t('sub_sub')}
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 opacity-60" />
         </button>
 
         <FleetStatus status={status} reason={f.rejectionReason} />

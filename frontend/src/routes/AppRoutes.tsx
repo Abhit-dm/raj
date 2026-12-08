@@ -9,20 +9,28 @@ import { ProfilePage } from '../features/app/ProfilePage';
 import { DriverHome } from '../features/driver/DriverHome';
 import { DriverTask } from '../features/driver/DriverTask';
 import { DriverDocuments } from '../features/driver/DriverDocuments';
-import { DriverAlerts } from '../features/driver/DriverAlerts';
 import { FleetHome } from '../features/fleet/FleetHome';
 import { FleetAddVehicle } from '../features/fleet/FleetAddVehicle';
 import { FindDrivers } from '../features/fleet/FindDrivers';
+import { DriverJobs } from '../features/driver/DriverJobs';
+import { DriverTrips, DriverTripDetail } from '../features/driver/DriverTrips';
+import { FleetJobs, FleetJobForm, FleetJobApplicants } from '../features/fleet/FleetJobs';
+import { FleetTrips, FleetTripDetail } from '../features/fleet/FleetTrips';
+import { FleetDriverProfile, FleetBookDriver } from '../features/fleet/FleetBooking';
+import { SubscriptionPage } from '../features/fleet/SubscriptionPage';
+import { AlertsPage } from '../features/app/AlertsPage';
+import { AdminPaymentsPage } from '../features/admin/AdminPayments';
 import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminAddDriverPage, AdminDriversPage, AdminLoginPage } from '../features/admin/AdminPages';
 import { AdminDriverDetail } from '../features/admin/AdminDriverDetail';
 import { AdminFleetOwnerDetail, AdminFleetOwnersPage } from '../features/admin/AdminFleet';
-import { homePathFor, useAuthStore } from '../store/authStore';
+import { useAuthStore, useHomePath } from '../store/authStore';
 
 /* Old sprint-1 links (/dashboard, /register, ...) go to the right place */
 const RoleHome = () => {
   const user = useAuthStore((s) => s.user);
-  return <Navigate to={user ? homePathFor(user.role) : '/login'} replace />;
+  const home = useHomePath();
+  return <Navigate to={user ? home : '/login'} replace />;
 };
 
 export const AppRoutes = () => (
@@ -31,18 +39,30 @@ export const AppRoutes = () => (
     <Route path="/signup" element={<SignupFlow />} />
     <Route path="/signup/:step" element={<SignupFlow />} />
 
-    <Route element={<AppLayout role="DRIVER" />}>
+    <Route element={<AppLayout app="driver" />}>
       <Route path="/driver" element={<DriverHome />} />
+      <Route path="/driver/jobs" element={<DriverJobs />} />
+      <Route path="/driver/trips" element={<DriverTrips />} />
+      <Route path="/driver/trips/:id" element={<DriverTripDetail />} />
       <Route path="/driver/documents" element={<DriverDocuments />} />
-      <Route path="/driver/alerts" element={<DriverAlerts />} />
+      <Route path="/driver/alerts" element={<AlertsPage />} />
       <Route path="/driver/profile" element={<ProfilePage />} />
       <Route path="/driver/task/:task" element={<DriverTask />} />
     </Route>
 
-    <Route element={<AppLayout role="FLEET_OWNER" />}>
+    <Route element={<AppLayout app="fleet" />}>
       <Route path="/fleet" element={<FleetHome />} />
       <Route path="/fleet/drivers" element={<FindDrivers />} />
+      <Route path="/fleet/drivers/:id" element={<FleetDriverProfile />} />
+      <Route path="/fleet/drivers/:id/book" element={<FleetBookDriver />} />
+      <Route path="/fleet/jobs" element={<FleetJobs />} />
+      <Route path="/fleet/jobs/new" element={<FleetJobForm />} />
+      <Route path="/fleet/jobs/:id" element={<FleetJobApplicants />} />
+      <Route path="/fleet/trips" element={<FleetTrips />} />
+      <Route path="/fleet/trips/:id" element={<FleetTripDetail />} />
       <Route path="/fleet/vehicles/new" element={<FleetAddVehicle />} />
+      <Route path="/fleet/subscription" element={<SubscriptionPage />} />
+      <Route path="/fleet/alerts" element={<AlertsPage />} />
       <Route path="/fleet/profile" element={<ProfilePage />} />
     </Route>
 
@@ -54,6 +74,7 @@ export const AppRoutes = () => (
       <Route path="/admin/drivers/:id" element={<AdminDriverDetail />} />
       <Route path="/admin/fleet-owners" element={<AdminFleetOwnersPage />} />
       <Route path="/admin/fleet-owners/:id" element={<AdminFleetOwnerDetail />} />
+      <Route path="/admin/payments" element={<AdminPaymentsPage />} />
     </Route>
     <Route path="/admin" element={<Navigate to="/admin/drivers?bucket=completed" replace />} />
 
