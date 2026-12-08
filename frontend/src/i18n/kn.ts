@@ -72,6 +72,7 @@ export const kn: Dict = {
   no_vehicles: 'ಇನ್ನೂ ವಾಹನಗಳಿಲ್ಲ', no_vehicles_sub: 'ಫೋಟೋಗಳೊಂದಿಗೆ ಮೊದಲ ವಾಹನ ಸೇರಿಸಿ',
   fleet_send: 'ಫ್ಲೀಟ್ ಅನ್ನು ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಿ', company_name: 'ಕಂಪನಿ ಹೆಸರು (ಐಚ್ಛಿಕ)', city: 'ನಗರ',
   find_drivers: 'ಹತ್ತಿರದ ಚಾಲಕರನ್ನು ಹುಡುಕಿ', find_drivers_sub: 'ನಕ್ಷೆಯಲ್ಲಿ ಲಭ್ಯವಿರುವ ಚಾಲಕರನ್ನು ನೋಡಿ',
+  other_drivers: 'ಲಭ್ಯವಿರುವ ಇತರ ಚಾಲಕರು', other_drivers_sub: 'ಸ್ಥಳವನ್ನು ಇನ್ನೂ ಹಂಚಿಕೊಂಡಿಲ್ಲ. ನೇರವಾಗಿ ಕರೆ ಮಾಡಿ ಅಥವಾ ಬುಕ್ ಮಾಡಿ.',
   drivers_near_you: 'ನಿಮ್ಮ ಹತ್ತಿರದ ಚಾಲಕರು', km_away: '{d} ಕಿ.ಮೀ ದೂರ', no_drivers: 'ಈ ಪ್ರದೇಶದಲ್ಲಿ ಚಾಲಕರು ಸಿಗಲಿಲ್ಲ',
   verified_driver: 'ಪರಿಶೀಲಿಸಲಾಗಿದೆ', pending_verification: 'ಇನ್ನೂ ಪರಿಶೀಲಿಸಿಲ್ಲ', years_exp: '{n} ವರ್ಷ ಅನುಭವ',
   all_vehicles: 'ಎಲ್ಲಾ', search_radius: '{d} ಕಿ.ಮೀ ಒಳಗೆ', locating: 'ನಿಮ್ಮ ಸ್ಥಳ ಹುಡುಕುತ್ತಿದ್ದೇವೆ…', available_now: 'ಈಗ ಲಭ್ಯ',

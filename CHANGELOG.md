@@ -28,6 +28,7 @@ Jobs, bookings, live trips and the fleet owner subscription.
 - A duplicate licence number shows a clear message.
 - Sprint-1 drivers (email sign-up) get their mobile number as login, so they can sign in with OTP.
 - iOS: location permission text added.
+- Find drivers showed no one when drivers had not shared a GPS location yet (common for older accounts and for anyone using the website, since browsers block GPS on plain http). Those drivers are now listed under **Other available drivers**, with their district, call and book buttons, and the same vehicle and route filters. They move onto the map once they share a location.
 - Removed unused old API routes (dashboard, document upload/delete/resubmit, driver profile edit, vehicle delete).
 
 ### Database

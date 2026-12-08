@@ -72,6 +72,7 @@ export const bn: Dict = {
   no_vehicles: 'এখনও কোনো গাড়ি নেই', no_vehicles_sub: 'ছবিসহ প্রথম গাড়ি যোগ করুন',
   fleet_send: 'ফ্লিট যাচাইয়ের জন্য পাঠান', company_name: 'কোম্পানির নাম (ঐচ্ছিক)', city: 'শহর',
   find_drivers: 'কাছের ড্রাইভার খুঁজুন', find_drivers_sub: 'ম্যাপে উপলব্ধ ড্রাইভার দেখুন',
+  other_drivers: 'অন্যান্য উপলব্ধ ড্রাইভার', other_drivers_sub: 'লোকেশন এখনও শেয়ার করা হয়নি। সরাসরি কল বা বুক করুন।',
   drivers_near_you: 'আপনার কাছের ড্রাইভার', km_away: '{d} কিমি দূরে', no_drivers: 'এই এলাকায় কোনো ড্রাইভার পাওয়া যায়নি',
   verified_driver: 'যাচাইকৃত', pending_verification: 'এখনও যাচাই হয়নি', years_exp: '{n} বছরের অভিজ্ঞতা',
   all_vehicles: 'সব', search_radius: '{d} কিমির মধ্যে', locating: 'আপনার লোকেশন খোঁজা হচ্ছে…', available_now: 'এখন উপলব্ধ',

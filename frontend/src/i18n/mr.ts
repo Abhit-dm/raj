@@ -72,6 +72,7 @@ export const mr: Dict = {
   no_vehicles: 'अजून वाहने नाहीत', no_vehicles_sub: 'फोटोसह पहिले वाहन जोडा',
   fleet_send: 'फ्लीट पडताळणीसाठी पाठवा', company_name: 'कंपनीचे नाव (ऐच्छिक)', city: 'शहर',
   find_drivers: 'जवळचे ड्रायव्हर शोधा', find_drivers_sub: 'नकाशावर उपलब्ध ड्रायव्हर पहा',
+  other_drivers: 'इतर उपलब्ध ड्रायव्हर', other_drivers_sub: 'लोकेशन अजून शेअर केलेले नाही. थेट कॉल किंवा बुक करा.',
   drivers_near_you: 'तुमच्या जवळचे ड्रायव्हर', km_away: '{d} किमी दूर', no_drivers: 'या भागात ड्रायव्हर सापडले नाहीत',
   verified_driver: 'पडताळलेले', pending_verification: 'अजून पडताळले नाही', years_exp: '{n} वर्षे अनुभव',
   all_vehicles: 'सर्व', search_radius: '{d} किमीच्या आत', locating: 'तुमचे लोकेशन शोधत आहोत…', available_now: 'आत्ता उपलब्ध',

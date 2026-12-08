@@ -72,6 +72,7 @@ export const gu: Dict = {
   no_vehicles: 'હજુ કોઈ વાહન નથી', no_vehicles_sub: 'ફોટા સાથે પહેલું વાહન ઉમેરો',
   fleet_send: 'ફ્લીટ ચકાસણી માટે મોકલો', company_name: 'કંપનીનું નામ (વૈકલ્પિક)', city: 'શહેર',
   find_drivers: 'નજીકના ડ્રાઇવર શોધો', find_drivers_sub: 'નકશા પર ઉપલબ્ધ ડ્રાઇવર જુઓ',
+  other_drivers: 'અન્ય ઉપલબ્ધ ડ્રાઇવર', other_drivers_sub: 'લોકેશન હજી શેર કર્યું નથી. સીધા કૉલ કે બુક કરો.',
   drivers_near_you: 'તમારી નજીકના ડ્રાઇવર', km_away: '{d} કિમી દૂર', no_drivers: 'આ વિસ્તારમાં કોઈ ડ્રાઇવર મળ્યા નથી',
   verified_driver: 'ચકાસાયેલ', pending_verification: 'હજુ ચકાસાયેલ નથી', years_exp: '{n} વર્ષ અનુભવ',
   all_vehicles: 'બધા', search_radius: '{d} કિમીની અંદર', locating: 'તમારું લોકેશન શોધી રહ્યા છીએ…', available_now: 'હમણાં ઉપલબ્ધ',

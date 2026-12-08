@@ -94,6 +94,7 @@ export const en = {
   no_vehicles: 'No vehicles yet', no_vehicles_sub: 'Add your first vehicle with photos',
   fleet_send: 'Send fleet for verification', company_name: 'Company name (optional)', city: 'City',
   find_drivers: 'Find drivers nearby', find_drivers_sub: 'See available drivers on the map',
+  other_drivers: 'Other available drivers', other_drivers_sub: 'Location not shared yet. Call or book them directly.',
   drivers_near_you: 'Drivers near you', km_away: '{d} km away', no_drivers: 'No drivers found in this area',
   verified_driver: 'Verified', pending_verification: 'Not verified yet', years_exp: '{n} yrs exp',
   all_vehicles: 'All', search_radius: 'Within {d} km', locating: 'Finding your location…', available_now: 'Available now',

@@ -17,6 +17,7 @@ export type DriverCard = {
   id: string; name: string; photoUrl?: string | null; vehicleTypes: string[]; preferredRoutes: string[]; currentRoute?: string | null;
   experienceYears: number | null; ratingAvg: number; ratingCount: number; isAvailable: boolean; verified: boolean;
   phone: string | null; phoneMasked: boolean; latitude: number | null; longitude: number | null; distanceKm: number | null;
+  area?: string | null;
 };
 type Profile = DriverCard & {
   employments: { companyName: string; fleetSize?: number | null; experienceYears?: number | null; routes: string[] }[];

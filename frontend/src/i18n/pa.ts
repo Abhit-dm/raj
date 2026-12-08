@@ -72,6 +72,7 @@ export const pa: Dict = {
   no_vehicles: 'ਅਜੇ ਕੋਈ ਗੱਡੀ ਨਹੀਂ', no_vehicles_sub: 'ਫੋਟੋਆਂ ਨਾਲ ਪਹਿਲੀ ਗੱਡੀ ਜੋੜੋ',
   fleet_send: 'ਫਲੀਟ ਪੁਸ਼ਟੀ ਲਈ ਭੇਜੋ', company_name: 'ਕੰਪਨੀ ਦਾ ਨਾਮ (ਵਿਕਲਪਿਕ)', city: 'ਸ਼ਹਿਰ',
   find_drivers: 'ਨੇੜਲੇ ਡਰਾਈਵਰ ਲੱਭੋ', find_drivers_sub: 'ਨਕਸ਼ੇ ’ਤੇ ਉਪਲਬਧ ਡਰਾਈਵਰ ਦੇਖੋ',
+  other_drivers: 'ਹੋਰ ਉਪਲਬਧ ਡਰਾਈਵਰ', other_drivers_sub: 'ਲੋਕੇਸ਼ਨ ਅਜੇ ਸਾਂਝੀ ਨਹੀਂ ਕੀਤੀ। ਸਿੱਧਾ ਕਾਲ ਜਾਂ ਬੁੱਕ ਕਰੋ।',
   drivers_near_you: 'ਤੁਹਾਡੇ ਨੇੜਲੇ ਡਰਾਈਵਰ', km_away: '{d} ਕਿਮੀ ਦੂਰ', no_drivers: 'ਇਸ ਇਲਾਕੇ ਵਿੱਚ ਕੋਈ ਡਰਾਈਵਰ ਨਹੀਂ ਮਿਲਿਆ',
   verified_driver: 'ਪੁਸ਼ਟੀ ਹੋਈ', pending_verification: 'ਅਜੇ ਪੁਸ਼ਟੀ ਨਹੀਂ', years_exp: '{n} ਸਾਲ ਤਜਰਬਾ',
   all_vehicles: 'ਸਾਰੀਆਂ', search_radius: '{d} ਕਿਮੀ ਦੇ ਅੰਦਰ', locating: 'ਤੁਹਾਡੀ ਲੋਕੇਸ਼ਨ ਲੱਭ ਰਹੇ ਹਾਂ…', available_now: 'ਹੁਣ ਉਪਲਬਧ',

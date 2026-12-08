@@ -72,6 +72,7 @@ export const or: Dict = {
   no_vehicles: 'ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଗାଡ଼ି ନାହିଁ', no_vehicles_sub: 'ଫଟୋ ସହ ପ୍ରଥମ ଗାଡ଼ି ଯୋଡ଼ନ୍ତୁ',
   fleet_send: 'ଫ୍ଲିଟ୍ ଯାଞ୍ଚ ପାଇଁ ପଠାନ୍ତୁ', company_name: 'କମ୍ପାନୀ ନାମ (ଇଚ୍ଛାଧୀନ)', city: 'ସହର',
   find_drivers: 'ପାଖର ଡ୍ରାଇଭର ଖୋଜନ୍ତୁ', find_drivers_sub: 'ମାନଚିତ୍ରରେ ଉପଲବ୍ଧ ଡ୍ରାଇଭର ଦେଖନ୍ତୁ',
+  other_drivers: 'ଅନ୍ୟ ଉପଲବ୍ଧ ଡ୍ରାଇଭର', other_drivers_sub: 'ଲୋକେସନ ଏପର୍ଯ୍ୟନ୍ତ ସେୟାର କରାଯାଇନାହିଁ। ସିଧାସଳଖ କଲ କିମ୍ବା ବୁକ କରନ୍ତୁ।',
   drivers_near_you: 'ଆପଣଙ୍କ ପାଖର ଡ୍ରାଇଭର', km_away: '{d} କିମି ଦୂର', no_drivers: 'ଏହି ଅଞ୍ଚଳରେ କୌଣସି ଡ୍ରାଇଭର ମିଳିଲେ ନାହିଁ',
   verified_driver: 'ଯାଞ୍ଚିତ', pending_verification: 'ଏପର୍ଯ୍ୟନ୍ତ ଯାଞ୍ଚ ହୋଇନାହିଁ', years_exp: '{n} ବର୍ଷ ଅଭିଜ୍ଞତା',
   all_vehicles: 'ସବୁ', search_radius: '{d} କିମି ମଧ୍ୟରେ', locating: 'ଆପଣଙ୍କ ଲୋକେସନ୍ ଖୋଜୁଛୁ…', available_now: 'ଏବେ ଉପଲବ୍ଧ',

@@ -72,6 +72,7 @@ export const te: Dict = {
   no_vehicles: 'ఇంకా వాహనాలు లేవు', no_vehicles_sub: 'ఫోటోలతో మీ మొదటి వాహనం జోడించండి',
   fleet_send: 'ఫ్లీట్‌ను ధృవీకరణకు పంపండి', company_name: 'కంపెనీ పేరు (ఐచ్ఛికం)', city: 'నగరం',
   find_drivers: 'దగ్గరలోని డ్రైవర్లను కనుగొనండి', find_drivers_sub: 'మ్యాప్‌లో అందుబాటులో ఉన్న డ్రైవర్లను చూడండి',
+  other_drivers: 'ఇతర అందుబాటులో ఉన్న డ్రైవర్లు', other_drivers_sub: 'లొకేషన్ ఇంకా షేర్ చేయలేదు. నేరుగా కాల్ లేదా బుక్ చేయండి.',
   drivers_near_you: 'మీ దగ్గరలోని డ్రైవర్లు', km_away: '{d} కి.మీ దూరం', no_drivers: 'ఈ ప్రాంతంలో డ్రైవర్లు లేరు',
   verified_driver: 'ధృవీకరించబడింది', pending_verification: 'ఇంకా ధృవీకరించలేదు', years_exp: '{n} సం. అనుభవం',
   all_vehicles: 'అన్నీ', search_radius: '{d} కి.మీ లోపు', locating: 'మీ లొకేషన్ వెతుకుతున్నాం…', available_now: 'ఇప్పుడు అందుబాటులో',

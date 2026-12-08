@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { VEHICLE_TYPES } from './auth.controller';
 import { ENGAGED_STATUSES, ROUTE_TYPES, hasActiveSubscription, isOwnFileUrl, maskPhone, normalizeFileUrl, activeSubscription } from '../lib/access';
@@ -16,6 +17,9 @@ const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => 
 };
 
 const getOwner = (userId: string) => prisma.fleetOwner.findUnique({ where: { userId } });
+
+/* A driver's GPS point counts for the map only if it was shared within this many days */
+const LOCATION_FRESH_DAYS = 7;
 
 export class FleetController {
   getMe = async (req: Request, res: Response): Promise<void> => {
@@ -114,8 +118,9 @@ export class FleetController {
     res.json({ success: true, data: { verificationStatus: updated.verificationStatus } });
   };
 
-  /* Drivers near a point, nearest first. Only online, verified-or-pending drivers who are not engaged by another owner.
-     Locations are rounded (~100 m). Phone numbers are masked (last 3 digits) unless the owner has a subscription. */
+  /* Drivers near a point, nearest first (`data`), plus `others`: matching drivers with no recent location, so drivers
+     who have not opened the app on a GPS-capable device still show up. Only online, verified-or-pending drivers who
+     are not engaged by another owner. Locations are rounded (~100 m). Phones are masked unless the owner subscribes. */
   nearbyDrivers = async (req: Request, res: Response): Promise<void> => {
     try {
       const owner = await prisma.fleetOwner.findUnique({ where: { userId: req.user!.userId } });
@@ -126,34 +131,53 @@ export class FleetController {
       const vehicleType = typeof req.query.vehicleType === 'string' && VEHICLE_TYPES.includes(req.query.vehicleType) ? req.query.vehicleType : null;
       const routeType = typeof req.query.routeType === 'string' && ROUTE_TYPES.includes(req.query.routeType) ? req.query.routeType : null;
 
+      // Same rules for both lists: not rejected/incomplete, online, active account, not engaged, matches filters
+      const base = {
+        isAvailable: true,
+        verificationStatus: { notIn: ['REJECTED', 'PROFILE_INCOMPLETE'] },
+        userId: { not: req.user!.userId },
+        user: { isActive: true },
+        bookings: { none: { status: { in: [...ENGAGED_STATUSES] } } },
+        ...(vehicleType ? { vehicleTypes: { has: vehicleType } } : {}),
+        ...(routeType ? { preferredRoutes: { has: routeType } } : {}),
+      } satisfies Prisma.DriverWhereInput;
+      const fresh = new Date(Date.now() - LOCATION_FRESH_DAYS * 864e5);
+      const include = { drivingExperience: { select: { totalYears: true } }, address: { select: { district: true, state: true } } } as const;
+
       const dLat = radiusKm / 111;
       const dLng = radiusKm / (111 * Math.max(Math.cos((lat * Math.PI) / 180), 0.1));
-      const drivers = await prisma.driver.findMany({
-        where: {
-          latitude: { gte: lat - dLat, lte: lat + dLat },
-          longitude: { gte: lng - dLng, lte: lng + dLng },
-          isAvailable: true,
-          locationUpdatedAt: { gte: new Date(Date.now() - 7 * 864e5) },
-          verificationStatus: { notIn: ['REJECTED', 'PROFILE_INCOMPLETE'] },
-          userId: { not: req.user!.userId },
-          user: { isActive: true },
-          bookings: { none: { status: { in: [...ENGAGED_STATUSES] } } },
-          ...(vehicleType ? { vehicleTypes: { has: vehicleType } } : {}),
-          ...(routeType ? { preferredRoutes: { has: routeType } } : {}),
-        },
-        include: { drivingExperience: { select: { totalYears: true } } },
-        take: 300,
-      });
+      const [drivers, unlocated] = await Promise.all([
+        prisma.driver.findMany({
+          where: {
+            ...base,
+            latitude: { gte: lat - dLat, lte: lat + dLat },
+            longitude: { gte: lng - dLng, lte: lng + dLng },
+            locationUpdatedAt: { gte: fresh },
+          },
+          include,
+          take: 300,
+        }),
+        // Drivers who never shared a location (or not for a long time) are still listed, without a map pin
+        prisma.driver.findMany({
+          where: { ...base, OR: [{ latitude: null }, { longitude: null }, { locationUpdatedAt: null }, { locationUpdatedAt: { lt: fresh } }] },
+          include,
+          orderBy: [{ updatedAt: 'desc' }],
+          take: 100,
+        }),
+      ]);
       const subscribed = await hasActiveSubscription(owner.id);
+      const approvedFirst = (a: { verificationStatus: string }, b: { verificationStatus: string }) =>
+        Number(b.verificationStatus === 'APPROVED') - Number(a.verificationStatus === 'APPROVED');
 
       const result = drivers
         .map((d) => ({ d, distanceKm: haversineKm(lat, lng, d.latitude!, d.longitude!) }))
         .filter((x) => x.distanceKm <= radiusKm)
-        .sort((a, b) => Number(b.d.verificationStatus === 'APPROVED') - Number(a.d.verificationStatus === 'APPROVED') || a.distanceKm - b.distanceKm)
+        .sort((a, b) => approvedFirst(a.d, b.d) || a.distanceKm - b.distanceKm)
         .slice(0, 100)
         .map(({ d, distanceKm }) => toDriverCard(d, subscribed, distanceKm));
+      const others = [...unlocated].sort(approvedFirst).slice(0, 50).map((d) => ({ ...toDriverCard(d, subscribed, null), latitude: null, longitude: null }));
 
-      res.json({ success: true, data: result, meta: { subscribed } });
+      res.json({ success: true, data: result, others, meta: { subscribed } });
     } catch (e) {
       console.error(e);
       res.status(500).json({ success: false, error: 'Search failed' });
@@ -196,6 +220,7 @@ type CardDriver = {
   drivingExperience: { totalYears: number } | null; isAvailable: boolean; verificationStatus: string;
   mobileNumber: string; latitude: number | null; longitude: number | null; locationUpdatedAt: Date | null;
   ratingAvg: number; ratingCount: number;
+  address?: { district: string; state: string } | null;
 };
 
 const toDriverCard = (d: CardDriver, subscribed: boolean, distanceKm: number | null) => ({
@@ -217,4 +242,5 @@ const toDriverCard = (d: CardDriver, subscribed: boolean, distanceKm: number | n
   longitude: d.longitude == null ? null : Math.round(d.longitude * 1000) / 1000,
   distanceKm: distanceKm == null ? null : Math.round(distanceKm * 10) / 10,
   lastSeenAt: d.locationUpdatedAt,
+  area: d.address ? [d.address.district, d.address.state].filter(Boolean).join(', ') : null,
 });

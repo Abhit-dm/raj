@@ -16,6 +16,8 @@ import { cn } from '../../lib/utils';
 import { useFleet } from './FleetHome';
 
 type NearbyDriver = Card & { latitude: number; longitude: number; distanceKm: number; registrationType: string };
+/* Matching drivers with no recent location: listed under the nearby ones, no map pin */
+type OtherDriver = Card & { registrationType: string };
 
 const RADII = [10, 25, 50, 100];
 const INDIA_CENTRE = { lat: 20.5937, lng: 78.9629 };
@@ -66,12 +68,15 @@ export const FindDrivers = () => {
   };
   useEffect(locate, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { data: drivers = [], isFetching, refetch } = useQuery<NearbyDriver[]>({
+  const { data: found, isFetching, refetch } = useQuery<{ near: NearbyDriver[]; others: OtherDriver[] }>({
     queryKey: ['nearby', centre?.lat, centre?.lng, radiusKm, vehicleType, routeType],
-    queryFn: () => fleetService.nearbyDrivers({ lat: centre!.lat, lng: centre!.lng, radiusKm, vehicleType: vehicleType || undefined, routeType: routeType || undefined }).then((r) => r.data.data),
+    queryFn: () => fleetService.nearbyDrivers({ lat: centre!.lat, lng: centre!.lng, radiusKm, vehicleType: vehicleType || undefined, routeType: routeType || undefined })
+      .then((r) => ({ near: r.data.data ?? [], others: r.data.others ?? [] })),
     enabled: !!centre,
     refetchInterval: 60_000,
   });
+  const drivers = useMemo(() => found?.near ?? [], [found]);
+  const others = found?.others ?? [];
 
   // Create the map once
   useEffect(() => {
@@ -157,7 +162,7 @@ export const FindDrivers = () => {
         </div>
 
         <div className="space-y-2.5 px-4 pb-6 pt-3">
-          {!centre || (isFetching && drivers.length === 0) ? <Spinner className="py-10" /> : drivers.length === 0 ? (
+          {!centre || (isFetching && !found) ? <Spinner className="py-10" /> : drivers.length === 0 ? (
             <div className="rounded-3xl bg-white p-6 text-center shadow-card">
               <UserRound className="mx-auto mb-2 h-10 w-10 text-slate-300" />
               <p className="text-[15px] font-semibold text-brand-navy">{t('no_drivers')}</p>
@@ -173,6 +178,21 @@ export const FindDrivers = () => {
                 map.current?.flyTo([d.latitude, d.longitude], Math.max(map.current.getZoom(), 13), { duration: 0.6 });
               }} />
           ))}
+          {centre && found && others.length > 0 && (
+            <>
+              <div className="px-1 pt-3">
+                <h2 className="text-[16px] font-bold text-brand-navy">{t('other_drivers')} · {others.length}</h2>
+                <p className="text-[12.5px] text-slate-500">{t('other_drivers_sub')}</p>
+              </div>
+              {others.map((d) => (
+                <DriverCard key={d.id} d={d} selected={false}
+                  onLocked={() => setPaywall(true)}
+                  onProfile={() => navigate(`/fleet/drivers/${d.id}`)}
+                  onBook={() => (sub?.active ? navigate(`/fleet/drivers/${d.id}/book`) : setPaywall(true))}
+                  onSelect={() => navigate(`/fleet/drivers/${d.id}`)} />
+              ))}
+            </>
+          )}
         </div>
       </section>
       <PaywallSheet open={paywall} onClose={() => setPaywall(false)} />
@@ -181,7 +201,7 @@ export const FindDrivers = () => {
 };
 
 const DriverCard = ({ d, selected, onSelect, onLocked, onProfile, onBook }: {
-  d: NearbyDriver; selected: boolean; onSelect: () => void; onLocked: () => void; onProfile: () => void; onBook: () => void;
+  d: NearbyDriver | OtherDriver; selected: boolean; onSelect: () => void; onLocked: () => void; onProfile: () => void; onBook: () => void;
 }) => {
   const t = useT();
   return (
@@ -203,7 +223,9 @@ const DriverCard = ({ d, selected, onSelect, onLocked, onProfile, onBook }: {
             {d.vehicleTypes.slice(0, 3).map((v) => t(vehicleKey(v))).join(' · ')}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px]">
-            <span className="font-semibold text-brand-orange">{t('km_away', { d: d.distanceKm })}</span>
+            {d.distanceKm != null
+              ? <span className="font-semibold text-brand-orange">{t('km_away', { d: d.distanceKm })}</span>
+              : d.area && <span className="truncate font-semibold text-slate-500">{d.area}</span>}
             {d.experienceYears != null && <span className="text-slate-400">· {t('years_exp', { n: d.experienceYears })}</span>}
             {d.currentRoute && <span className="text-slate-400">· {t(routeKey(d.currentRoute))}</span>}
           </span>
