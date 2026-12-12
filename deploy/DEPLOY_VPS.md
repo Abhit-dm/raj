@@ -22,18 +22,25 @@ Everything RajWorthman needs is in one folder, so moving to another server means
 
 ```
 /var/www/rajworthman.abhitcare.cloud/
-├── app/        code from this repo; replaced on every deploy (previous release kept as app.prev/)
+├── app/        a build of GitHub main; replaced on every deploy (previous release kept as app.prev/)
 ├── data/
 │   ├── uploads/    driver documents          (app/backend/uploads is a link to this)
 │   └── downloads/  APKs for the website      (app/backend/downloads is a link to this)
 ├── .env        backend settings and secrets (app/backend/.env is a link to this)
+├── repo.git/   copy of the GitHub repo that deploy.sh builds from (made again if missing)
 ├── server/
 │   ├── nginx.conf       live nginx site (from deploy/nginx-rajworthman.conf + certbot's SSL lines)
-│   ├── pm2.config.cjs   PM2 app client-demo-api
+│   ├── pm2.config.cjs   PM2 app client-demo-api, run as the system user rajworthman
 │   ├── deploy.sh        from deploy/deploy-vps.sh
 │   ├── backup.sh        from deploy/backup-vps.sh
 │   └── README.md
-└── backups/    db-YYYY-MM-DD.dump (nightly, 14 days) and pre-v*.dump (before each deploy)
+└── backups/    db-YYYY-MM-DD.dump (nightly) and pre-deploy-*.dump (before each deploy), 14 days each
+```
+
+`app/`, `data/` and `.env` belong to the system user `rajworthman` (no login shell); the API runs as that user:
+
+```bash
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin rajworthman
 ```
 
 Replace `CHANGE_ME_STRONG_DB_PASSWORD` everywhere with the output of `openssl rand -base64 24`.
@@ -162,9 +169,12 @@ npx prisma migrate deploy        # creates the tables (section 1.4)
 npm run build
 cat > $SITE/server/pm2.config.cjs <<'EOF'
 module.exports = {
-  apps: [{ name: "client-demo-api", cwd: "/var/www/rajworthman.abhitcare.cloud/app/backend", script: "dist/server.js" }],
+  apps: [{ name: "client-demo-api", cwd: "/var/www/rajworthman.abhitcare.cloud/app/backend", script: "dist/server.js",
+           uid: "rajworthman", gid: "rajworthman",
+           env: { HOME: "/var/www/rajworthman.abhitcare.cloud", USER: "rajworthman" } }],
 };
 EOF
+chown -R rajworthman:rajworthman $SITE/app $SITE/data $SITE/.env
 pm2 start $SITE/server/pm2.config.cjs
 pm2 save && pm2 startup          # run the command it prints, so the API restarts on reboot
 curl http://localhost:3001/api/health
@@ -219,22 +229,27 @@ curl -X POST https://rajworthman.abhitcare.cloud/api/admin/seed \
 
 ## 6. Updating to a new version
 
-From the PC, package the release and upload it with the APK:
+Push to `main` (from VS Code or anywhere). `.github/workflows/deploy.yml` connects to the server with the repo
+secrets `VPS_HOST`, `VPS_USERNAME` (root) and `VPS_SSH_KEY`, and the server lets that key run only
+`server/deploy.sh` (a `command=` entry in /root/.ssh/authorized_keys, comment `rajworthman-github-deploy`).
+
+`deploy.sh` fetches `main` into `repo.git/` and:
+
+1. stops early if nothing changed, or if only docs, `deploy/` or `.github/` changed (no rebuild, no restart)
+2. backs up the database to `backups/pre-deploy-*.dump`
+3. builds the release in `app.new/`, linked to `.env` and `data/`; a build failure leaves the live site as it is
+4. runs `prisma migrate deploy`, swaps the release in (the old one becomes `app.prev/`) and restarts the API
+5. health-checks the API, port 8080 and the HTTPS address, and puts the old release back if they fail
+
+Log: `/var/log/rajworthman-deploy.log`. To deploy by hand on the server, run the same script without arguments.
+
+The APK is not in git. To publish a new one, upload it before pushing the version bump:
 
 ```bash
-git archive --format=tar.gz -o rw-0.0.4.tar.gz HEAD -- . ':!release'
-scp rw-0.0.4.tar.gz release/RajWorthman-v0.0.4.apk root@187.77.178.120:/root/rw-deploy/
+scp release/RajWorthman-v0.0.4.apk root@187.77.178.120:/root/rw-deploy/
 ```
 
-On the server:
-
-```bash
-/var/www/rajworthman.abhitcare.cloud/server/deploy.sh 0.0.4
-```
-
-`deploy.sh` backs up the database, builds the new release in `app.new/`, links it to `.env` and `data/`, runs the
-migrations, swaps it in (the old one becomes `app.prev/`), and health-checks it. If the check fails, it puts the
-old release back. Uploads and APKs are never copied: they stay in `data/`.
+The deploy of version 0.0.4 copies it into `data/downloads/` and makes it `RajWorthman-latest.apk`.
 
 ## 7. Moving to another server
 
@@ -250,6 +265,8 @@ old release back. Uploads and APKs are never copied: they stay in `data/`.
 
 4. nginx: `server/nginx.conf` holds certbot's SSL lines, which point at a certificate the new server doesn't have
    yet. Copy `deploy/nginx-rajworthman.conf` over it, link it (section 4), and run certbot after step 6.
-5. `pm2 start /var/www/rajworthman.abhitcare.cloud/server/pm2.config.cjs && pm2 save && pm2 startup`
+5. Create the `rajworthman` user (section 3.1), then
+   `pm2 start /var/www/rajworthman.abhitcare.cloud/server/pm2.config.cjs && pm2 save && pm2 startup`
 6. Change the `rajworthman` A record in abhitcare.cloud's DNS to the new server's IP.
-7. Copy `/etc/cron.d/site-backups` so the nightly backup keeps running.
+7. Copy `/etc/cron.d/site-backups` so the nightly backup keeps running, and the `rajworthman-github-deploy` line of
+   /root/.ssh/authorized_keys so pushes keep deploying. Update the `VPS_HOST` secret.
