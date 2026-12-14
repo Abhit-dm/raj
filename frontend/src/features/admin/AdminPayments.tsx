@@ -8,6 +8,7 @@ import { apiError, rupees } from '../../services/api';
 import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/utils';
 import { adminBtn } from './AdminPages';
+import { AdminInvoiceButton, ExportButton } from './AdminTools';
 
 type Payment = {
   id: string; method: string; merchantOrderId: string; baseAmount: number; gstAmount: number; totalAmount: number;
@@ -58,9 +59,12 @@ export const AdminPaymentsPage = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-[24px] font-bold text-brand-navy">Subscription payments</h1>
-        <p className="text-[14px] text-slate-500">₹999 + 18% GST = ₹1,178.82 for 30 days. Confirm cash only after you have received it.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[24px] font-bold text-brand-navy">Subscription payments</h1>
+          <p className="text-[14px] text-slate-500">₹999 + 18% GST = ₹1,178.82 for 30 days. Confirm cash only after you have received it.</p>
+        </div>
+        <ExportButton kind="payments" />
       </div>
       <div className="flex gap-2">
         {TABS.map((x) => (
@@ -99,7 +103,7 @@ export const AdminPaymentsPage = () => {
                           <button disabled={!!busy} onClick={() => setConfirming({ p, decision: 'REJECT' })} className={cn(adminBtn, 'h-9 bg-slate-100 px-3 text-[13px]')}><X className="h-4 w-4" /> Reject</button>
                           <button disabled={!!busy} onClick={() => setConfirming({ p, decision: 'CONFIRM' })} className={cn(adminBtn, 'h-9 bg-emerald-500 px-3 text-[13px] text-white')}><Check className="h-4 w-4" /> Cash received</button>
                         </div>
-                      ) : '—'}
+                      ) : p.status === 'SUCCESS' ? <AdminInvoiceButton paymentId={p.id} label={p.invoiceNumber?.startsWith('RWR/') ? 'Receipt' : 'Invoice'} /> : '—'}
                     </td>
                   </tr>
                 ))}

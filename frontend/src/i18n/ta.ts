@@ -249,4 +249,13 @@ export const ta: Dict = {
   see_plan: "திட்டத்தைப் பார்",
   back_exit: "வெளியேற மீண்டும் பின் பொத்தானை அழுத்தவும்",
   location_needed: "தொடர இருப்பிடத்தை இயக்கவும்",
+  billing_details: "பில்லிங் விவரங்கள்",
+  billing_details_sub: "உங்கள் GST இன்வாய்ஸில் அச்சிடப்படும். உள்ளீட்டு வரிக் கடனுக்கு GSTIN சேர்க்கவும்.",
+  gstin_optional: "GSTIN (விருப்பம்)",
+  gstin_hint: "15 எழுத்துகள், எ.கா. 36ABCDE1234F1Z5",
+  billing_address: "பில்லிங் முகவரி",
+  choose_state: "மாநிலத்தைத் தேர்ந்தெடுக்கவும்",
+  receipt: "ரசீது",
+  billing_missing: "GST இன்வாய்ஸுக்கு பில்லிங் விவரங்களைச் சேர்க்கவும்",
+  billing_saved: "பில்லிங் விவரங்கள் சேமிக்கப்பட்டன",
 };

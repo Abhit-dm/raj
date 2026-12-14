@@ -134,6 +134,8 @@ export const fleetService = {
   subscription: () => api.get('/fleet/subscription'),
   checkout: (method: 'PHONEPE' | 'CASH') => api.post('/fleet/subscription/checkout', { method }),
   orderStatus: (orderId: string) => api.get(`/fleet/subscription/orders/${orderId}`),
+  updateBilling: (data: { companyName?: string; gstin?: string; billingAddress?: string; city?: string; state?: string }) => api.put('/fleet/subscription/billing', data),
+  invoiceLink: (paymentId: string) => api.get(`/fleet/subscription/payments/${paymentId}/invoice`),
 };
 
 /* 402 from the API means the action needs the fleet subscription */
@@ -141,3 +143,9 @@ export const needsSubscription = (e: unknown) => (e as { response?: { status?: n
 
 /* ₹ from paise, e.g. 117882 -> "1,178.82" */
 export const rupees = (paise: number) => (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+/* Phone push notifications (Firebase). The app registers its token after sign-in. */
+export const pushService = {
+  register: (token: string, platform: string) => api.post('/push/token', { token, platform }),
+  unregister: (token: string) => api.delete('/push/token', { data: { token } }),
+};

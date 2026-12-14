@@ -249,4 +249,13 @@ export const kn: Dict = {
   see_plan: "ಪ್ಲಾನ್ ನೋಡಿ",
   back_exit: "ಹೊರಹೋಗಲು ಮತ್ತೆ ಬ್ಯಾಕ್ ಒತ್ತಿ",
   location_needed: "ಮುಂದುವರಿಯಲು ಸ್ಥಳ ಆನ್ ಮಾಡಿ",
+  billing_details: "ಬಿಲ್ಲಿಂಗ್ ವಿವರಗಳು",
+  billing_details_sub: "ನಿಮ್ಮ GST ಇನ್‌ವಾಯ್ಸ್‌ನಲ್ಲಿ ಮುದ್ರಿಸಲಾಗುತ್ತದೆ. ಇನ್‌ಪುಟ್ ಟ್ಯಾಕ್ಸ್ ಕ್ರೆಡಿಟ್‌ಗಾಗಿ GSTIN ಸೇರಿಸಿ.",
+  gstin_optional: "GSTIN (ಐಚ್ಛಿಕ)",
+  gstin_hint: "15 ಅಕ್ಷರಗಳು, ಉದಾ. 36ABCDE1234F1Z5",
+  billing_address: "ಬಿಲ್ಲಿಂಗ್ ವಿಳಾಸ",
+  choose_state: "ರಾಜ್ಯ ಆಯ್ಕೆಮಾಡಿ",
+  receipt: "ರಸೀದಿ",
+  billing_missing: "GST ಇನ್‌ವಾಯ್ಸ್‌ಗಾಗಿ ಬಿಲ್ಲಿಂಗ್ ವಿವರಗಳನ್ನು ಸೇರಿಸಿ",
+  billing_saved: "ಬಿಲ್ಲಿಂಗ್ ವಿವರಗಳು ಉಳಿಸಲಾಗಿದೆ",
 };

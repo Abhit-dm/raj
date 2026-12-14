@@ -16,12 +16,15 @@ model User {
   language     String    @default("en")
   permissions  Json?
   isActive     Boolean   @default(true)
+  failedLogins Int       @default(0) // admin password login: wrong passwords in a row
+  lockedUntil  DateTime? // admin password login is blocked until then
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   driver       Driver?
   fleetOwner   FleetOwner?
   refreshTokens RefreshToken[]
   auditLogs    AuditLog[]
+  deviceTokens DeviceToken[]
 }
 
 model Driver {
@@ -80,6 +83,9 @@ model FleetOwner {
   mobileNumber       String
   companyName        String?
   city               String?
+  state              String? // billing state: decides CGST+SGST or IGST on invoices
+  billingAddress     String?
+  gstin              String? // optional, for the owner's GST input credit
   latitude           Float?
   longitude          Float?
   verificationStatus VerificationStatus @default(PROFILE_INCOMPLETE)
@@ -221,6 +227,7 @@ model TripLocation {
   recordedAt DateTime @default(now())
 
   @@index([bookingId, recordedAt])
+  @@index([recordedAt])
 }
 
 model DriverRating {
@@ -248,6 +255,8 @@ model Subscription {
   endsAt      DateTime
   paymentId   String     @unique
   payment     Payment    @relation(fields: [paymentId], references: [id])
+  reminderSentAt   DateTime? // "plan ends in 3 days" sent
+  expiryNotifiedAt DateTime? // "plan ended" sent
   createdAt   DateTime   @default(now())
 
   @@index([ownerId, endsAt])
@@ -268,6 +277,8 @@ model Payment {
   confirmedBy     String?       // admin user id for cash
   confirmedAt     DateTime?
   invoiceNumber   String?       @unique
+  invoiceDate     DateTime?
+  invoiceData     Json?         // seller, buyer and period as they were when the invoice was issued
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   subscription    Subscription?
@@ -460,6 +471,39 @@ model AuditLog {
   metadata  Json?
   ipAddress String?
   createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([entity, entityId])
+}
+
+/* Sequential invoice numbers, one series per prefix and financial year (e.g. "RW/26-27") */
+model InvoiceCounter {
+  id   String @id
+  last Int    @default(0)
+}
+
+/* OTP sends and wrong codes per phone number. Kept in the database so limits survive restarts. */
+model OtpEvent {
+  id        String   @id @default(cuid())
+  phone     String
+  kind      String   // SEND | FAIL
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([phone, kind, createdAt])
+  @@index([createdAt])
+}
+
+/* Firebase push tokens of the phones a user is signed in on */
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String   @default("android")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
 }

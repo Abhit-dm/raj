@@ -6,6 +6,7 @@
 import { Request, Response } from 'express';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { expireStaleRequests } from '../lib/jobs'; // also runs every 10 minutes in the background
 import {
   ENGAGED_STATUSES, ROUTE_TYPES, activeBookingForDriver, getDriverByUser, getOwnerByUser, hasActiveSubscription,
   isOwnFileUrl, maskPhone, normalizeFileUrl, notify, str,
@@ -58,8 +59,6 @@ const strip = (b: FullBooking) => ({
 });
 
 /* Requests nobody answered within 24 hours lapse */
-const expireStaleRequests = () =>
-  prisma.booking.updateMany({ where: { status: 'REQUESTED', createdAt: { lt: new Date(Date.now() - 24 * 3600e3) } }, data: { status: 'CANCELLED', declineReason: 'No response within 24 hours' } });
 
 export class BookingController {
   /* ── Fleet owner ── */

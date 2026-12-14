@@ -249,4 +249,13 @@ export const or: Dict = {
   see_plan: "ପ୍ଲାନ୍ ଦେଖନ୍ତୁ",
   back_exit: "ବାହାରିବା ପାଇଁ ପୁଣି ବ୍ୟାକ୍ ଦବାନ୍ତୁ",
   location_needed: "ଆଗକୁ ବଢ଼ିବା ପାଇଁ ଲୋକେସନ୍ ଚାଲୁ କରନ୍ତୁ",
+  billing_details: "ବିଲିଂ ବିବରଣୀ",
+  billing_details_sub: "ଆପଣଙ୍କ GST ଇନଭଏସରେ ଛପାଯିବ। ଇନପୁଟ ଟାକ୍ସ କ୍ରେଡିଟ ପାଇଁ GSTIN ଯୋଡନ୍ତୁ।",
+  gstin_optional: "GSTIN (ଇଚ୍ଛାଧୀନ)",
+  gstin_hint: "15 ଅକ୍ଷର, ଯଥା 36ABCDE1234F1Z5",
+  billing_address: "ବିଲିଂ ଠିକଣା",
+  choose_state: "ରାଜ୍ୟ ବାଛନ୍ତୁ",
+  receipt: "ରସିଦ",
+  billing_missing: "GST ଇନଭଏସ ପାଇଁ ବିଲିଂ ବିବରଣୀ ଯୋଡନ୍ତୁ",
+  billing_saved: "ବିଲିଂ ବିବରଣୀ ସେଭ ହେଲା",
 };

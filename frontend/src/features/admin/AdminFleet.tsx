@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Building2, Check, ChevronRight, ExternalLink, Phone, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowLeft, Building2, Check, ChevronRight, ExternalLink, History, Phone, RotateCcw, Search, X } from 'lucide-react';
 import { adminService } from '../../services/adminApi';
 import { apiError, fileUrl } from '../../services/api';
 import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/utils';
 import { AdminStatus, adminBtn, adminInput, vehicleLabel } from './AdminPages';
+import { AccountActiveButton, DeactivatedBadge, EditFleetButton, ExportButton } from './AdminTools';
 
 type OwnerRow = {
   id: string; firstName: string; lastName: string; mobileNumber: string; companyName?: string | null; city?: string | null;
-  verificationStatus: string; createdAt: string; _count: { vehicles: number };
+  verificationStatus: string; createdAt: string; _count: { vehicles: number }; user?: { isActive: boolean };
 };
 
 export const AdminFleetOwnersPage = () => {
@@ -26,9 +27,12 @@ export const AdminFleetOwnersPage = () => {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-[24px] font-bold text-brand-navy">{status === 'pending' ? 'Fleet owners waiting approval' : 'Fleet owners'}</h1>
-        <p className="text-[14px] text-slate-500">{data.length} owner{data.length === 1 ? '' : 's'}</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[24px] font-bold text-brand-navy">{status === 'pending' ? 'Fleet owners waiting approval' : 'Fleet owners'}</h1>
+          <p className="text-[14px] text-slate-500">{data.length} owner{data.length === 1 ? '' : 's'}</p>
+        </div>
+        <ExportButton kind="fleet-owners" />
       </div>
       <div className="relative">
         <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -45,6 +49,7 @@ export const AdminFleetOwnersPage = () => {
                     <span className="block font-semibold text-brand-navy">{o.firstName} {o.lastName}{o.companyName ? ` · ${o.companyName}` : ''}</span>
                     <span className="block text-[13px] text-slate-500">+91 {o.mobileNumber}{o.city ? ` · ${o.city}` : ''} · {o._count.vehicles} vehicle{o._count.vehicles === 1 ? '' : 's'} · joined {format(new Date(o.createdAt), 'd MMM yyyy')}</span>
                   </span>
+                  {o.user && !o.user.isActive && <DeactivatedBadge />}
                   <AdminStatus status={o.verificationStatus} />
                   <ChevronRight className="h-4 w-4 text-slate-300" />
                 </button>
@@ -58,7 +63,8 @@ export const AdminFleetOwnersPage = () => {
 };
 
 type OwnerDetail = OwnerRow & {
-  rejectionReason?: string | null; user: { language: string };
+  rejectionReason?: string | null; user: { id: string; language: string; isActive: boolean };
+  billingAddress?: string | null; state?: string | null; gstin?: string | null;
   vehicles: { id: string; vehicleType: string; registrationNumber: string; manufacturer: string; model: string; manufacturingYear?: number | null; capacity?: string | null; photos: string[]; rcUrl?: string | null; verificationStatus: string }[];
 };
 
@@ -70,6 +76,7 @@ export const AdminFleetOwnerDetail = () => {
   const [ask, setAsk] = useState<'REJECTED' | 'RESUBMISSION_REQUIRED' | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['admin-fleet-owner', id] }), qc.invalidateQueries({ queryKey: ['admin-fleet'] })]);
   const { data: o, isLoading } = useQuery<OwnerDetail>({ queryKey: ['admin-fleet-owner', id], queryFn: () => adminService.getFleetOwner(id).then((r) => r.data.data) });
 
   const setStatus = async (status: string, why?: string) => {
@@ -93,7 +100,12 @@ export const AdminFleetOwnerDetail = () => {
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-[24px] font-bold">{o.firstName} {o.lastName}</h1>
           <p className="flex flex-wrap gap-x-3 text-[14px] text-white/70"><span className="flex items-center gap-1"><Phone className="h-3.5 w-3.5" /> +91 {o.mobileNumber}</span>{o.companyName && <span>{o.companyName}</span>}{o.city && <span>{o.city}</span>}</p>
-          <div className="mt-2 flex gap-2"><AdminStatus status={o.verificationStatus} /></div>
+          <div className="mt-2 flex gap-2"><AdminStatus status={o.verificationStatus} />{!o.user.isActive && <DeactivatedBadge />}</div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <EditFleetButton owner={o} onDone={refresh} />
+            <AccountActiveButton userId={o.user.id} isActive={o.user.isActive} onDone={refresh} />
+            <Link to={`/admin/audit?entityId=${o.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link>
+          </div>
           {o.rejectionReason && <p className="mt-2 text-[13px] text-orange-200">Reason given: {o.rejectionReason}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -102,6 +114,13 @@ export const AdminFleetOwnerDetail = () => {
           <button disabled={busy} onClick={() => setAsk('REJECTED')} className={cn(adminBtn, 'bg-red-500/90 text-white')}><X className="h-4 w-4" /> Reject</button>
         </div>
       </div>
+
+      <section className="grid gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:grid-cols-4">
+        <div><p className="text-[12px] text-slate-400">Billing name</p><p className="text-[14px] font-medium text-brand-navy">{o.companyName || `${o.firstName} ${o.lastName}`}</p></div>
+        <div><p className="text-[12px] text-slate-400">GSTIN</p><p className="text-[14px] font-medium text-brand-navy">{o.gstin || '—'}</p></div>
+        <div><p className="text-[12px] text-slate-400">State</p><p className="text-[14px] font-medium text-brand-navy">{o.state || '—'}</p></div>
+        <div><p className="text-[12px] text-slate-400">Billing address</p><p className="text-[14px] font-medium text-brand-navy">{[o.billingAddress, o.city].filter(Boolean).join(', ') || '—'}</p></div>
+      </section>
 
       <h2 className="text-[17px] font-bold text-brand-navy">Fleet ({o.vehicles.length})</h2>
       <div className="grid gap-4 md:grid-cols-2">

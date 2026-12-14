@@ -57,4 +57,13 @@ export const adminService = {
   updateFleetOwnerStatus: (id: string, status: string, rejectionReason?: string) => adminApi.put(`/admin/fleet-owners/${id}/status`, { status, rejectionReason }),
   getPayments: (params: { status?: string; method?: string }) => adminApi.get('/admin/payments', { params }),
   decidePayment: (id: string, decision: 'CONFIRM' | 'REJECT') => adminApi.put(`/admin/payments/${id}`, { decision }),
+  invoiceLink: (id: string) => adminApi.get(`/admin/payments/${id}/invoice`),
+  // v0.0.4 tools
+  editDriver: (id: string, data: object) => adminApi.put(`/admin/drivers/${id}`, data),
+  editFleetOwner: (id: string, data: object) => adminApi.put(`/admin/fleet-owners/${id}`, data),
+  setAccountActive: (userId: string, active: boolean, reason?: string) => adminApi.put(`/admin/accounts/${userId}/active`, { active, reason }),
+  getDuplicates: () => adminApi.get('/admin/duplicates'),
+  resolveDuplicate: (mobileNumber: string, keepDriverId: string) => adminApi.post('/admin/duplicates/resolve', { mobileNumber, keepDriverId }),
+  exportCsv: (kind: 'drivers' | 'fleet-owners' | 'payments') => adminApi.get(`/admin/export/${kind}`, { responseType: 'blob' }),
+  getAudit: (params: { entity?: string; action?: string; entityId?: string; page?: number }) => adminApi.get('/admin/audit', { params }),
 };

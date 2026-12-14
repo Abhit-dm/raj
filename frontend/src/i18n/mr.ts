@@ -249,4 +249,13 @@ export const mr: Dict = {
   see_plan: "प्लॅन पहा",
   back_exit: "बाहेर पडण्यासाठी पुन्हा बॅक दाबा",
   location_needed: "पुढे जाण्यासाठी लोकेशन चालू करा",
+  billing_details: "बिलिंग तपशील",
+  billing_details_sub: "तुमच्या GST इनव्हॉइसवर छापले जाईल. इनपुट टॅक्स क्रेडिटसाठी GSTIN जोडा.",
+  gstin_optional: "GSTIN (ऐच्छिक)",
+  gstin_hint: "15 अक्षरे, उदा. 36ABCDE1234F1Z5",
+  billing_address: "बिलिंग पत्ता",
+  choose_state: "राज्य निवडा",
+  receipt: "पावती",
+  billing_missing: "GST इनव्हॉइससाठी बिलिंग तपशील जोडा",
+  billing_saved: "बिलिंग तपशील सेव्ह झाले",
 };

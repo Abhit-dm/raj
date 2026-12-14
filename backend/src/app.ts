@@ -12,7 +12,9 @@ import notificationRoutes from './routes/notification.routes';
 import adminRoutes from './routes/admin.routes';
 import uploadRoutes from './routes/upload.routes';
 import fleetRoutes from './routes/fleet.routes';
+import pushRoutes from './routes/push.routes';
 import { SubscriptionController } from './controllers/subscription.controller';
+import { requireFileSignature, signUploadsInResponses } from './lib/files';
 
 const app = express();
 
@@ -42,7 +44,9 @@ app.use('/api/', limiter);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 40, // OTP sign-in makes 2-3 calls per attempt
+  // Per IP. Kept loose because many drivers share one mobile-network IP; OTP abuse is stopped per phone number
+  // (auth.controller) and admin password guessing per account (admin.controller).
+  max: 150,
   message: { success: false, error: 'Too many authentication attempts.' },
 });
 app.use('/api/auth/', authLimiter);
@@ -50,7 +54,9 @@ app.use('/api/auth/', authLimiter);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+// Uploaded documents are private: only signed links (handed out in API responses) can open them
+app.use('/uploads', requireFileSignature, express.static(path.join(process.cwd(), 'uploads'), { index: false, dotfiles: 'deny' }));
+app.use('/api', signUploadsInResponses);
 
 // Android app downloads for the public website (put the APK in backend/downloads/ on the server)
 app.use('/downloads', express.static(path.join(process.cwd(), 'downloads'), {
@@ -70,8 +76,12 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/fleet', fleetRoutes);
+app.use('/api/push', pushRoutes);
+const subscriptions = new SubscriptionController();
+// Invoice PDF; the signed token in the link is the permission (the phone's browser has no app login)
+app.get('/api/invoices/:id.pdf', subscriptions.invoicePdf);
 // PhonePe server-to-server payment callback (verified inside)
-app.post('/api/payments/phonepe/webhook', new SubscriptionController().phonePeWebhook);
+app.post('/api/payments/phonepe/webhook', subscriptions.phonePeWebhook);
 
 app.get('/api/health', (_req, res) => {
   res.json({ success: true, message: 'RajWorthman API is running', timestamp: new Date().toISOString() });

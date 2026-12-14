@@ -24,6 +24,7 @@ import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminAddDriverPage, AdminDriversPage, AdminLoginPage } from '../features/admin/AdminPages';
 import { AdminDriverDetail } from '../features/admin/AdminDriverDetail';
 import { AdminFleetOwnerDetail, AdminFleetOwnersPage } from '../features/admin/AdminFleet';
+import { AdminAuditPage, AdminDuplicatesPage } from '../features/admin/AdminTools';
 import { useAuthStore, useHomePath } from '../store/authStore';
 
 /* Old sprint-1 links (/dashboard, /register, ...) go to the right place */
@@ -75,6 +76,8 @@ export const AppRoutes = () => (
       <Route path="/admin/fleet-owners" element={<AdminFleetOwnersPage />} />
       <Route path="/admin/fleet-owners/:id" element={<AdminFleetOwnerDetail />} />
       <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+      <Route path="/admin/duplicates" element={<AdminDuplicatesPage />} />
+      <Route path="/admin/audit" element={<AdminAuditPage />} />
     </Route>
     <Route path="/admin" element={<Navigate to="/admin/drivers?bucket=completed" replace />} />
 

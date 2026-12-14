@@ -221,7 +221,7 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | Variable | Required | Description |
 |---|---|---|
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `JWT_SECRET` | Yes | Strong random string for access tokens |
+| `JWT_SECRET` | Yes | Strong random string for access tokens. Also signs `/uploads` links, so changing it expires every file link that has been shared |
 | `JWT_REFRESH_SECRET` | Yes | Strong random string for refresh tokens |
 | `JWT_EXPIRES_IN` | No | Access token TTL (default `15m`) |
 | `JWT_REFRESH_EXPIRES_IN` | No | Refresh token TTL (default `7d`) |
@@ -231,6 +231,11 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `SMTP_HOST` | No | SMTP server for email notifications |
 | `SMTP_USER` | No | SMTP username |
 | `SMTP_PASS` | No | SMTP password |
+| `PUBLIC_APP_URL` | Yes in production | Public address of the site, e.g. `https://rajworthman.abhitcare.cloud`. Used for PhonePe return links and invoice links |
+| `INVOICE_SELLER_NAME` / `_ADDRESS` / `_STATE` / `_GSTIN` / `_PHONE` / `_EMAIL` | No | Seller details printed on invoices. With a valid `INVOICE_SELLER_GSTIN`, payments get GST tax invoices (series `RW/yy-yy/00001`); without one they get payment receipts (`RWR/yy-yy/00001`) |
+| `INVOICE_SAC` | No | SAC code on invoices (default `998599`; confirm with your CA) |
+| `FIREBASE_SERVICE_ACCOUNT_FILE` | No | Path to the Firebase service-account JSON. Turns on push notifications |
+| `DISABLE_JOBS` | No | `true` stops the background jobs (request expiry, plan reminders, clean-up) |
 
 ### frontend/.env
 
@@ -239,6 +244,16 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `VITE_API_URL` | Yes | Backend URL prefix (use `/api` with a proxy, or full URL) |
 | `VITE_CLOUDINARY_CLOUD_NAME` | Yes | Your Cloudinary cloud name |
 | `VITE_CLOUDINARY_UPLOAD_PRESET` | Yes | Unsigned upload preset name |
+| `VITE_PUSH_ENABLED` | No | `true` (in `.env.android`) once `google-services.json` is in `android/app/`. Leave it off before that: without the Firebase file, registering for push crashes the app |
+
+### Push notifications (Firebase)
+
+1. In the Firebase console create a project and add an **Android app** with package `com.rajworthman.driver`.
+2. Download `google-services.json` into `frontend/android/app/`.
+3. Set `VITE_PUSH_ENABLED=true` in `frontend/.env.android` and rebuild the APK.
+4. In Project settings → Service accounts, generate a private key. Copy it to the server, `chmod 600` it, and set `FIREBASE_SERVICE_ACCOUNT_FILE` to its path.
+
+Every in-app notification is then also sent as a push on the `rajworthman_alerts` channel. Tapping it opens the related screen.
 
 ---
 
@@ -323,6 +338,9 @@ PUT  /api/fleet/bookings/:id              # { action: CANCEL | APPROVE_HANDOVER 
 POST /api/fleet/bookings/:id/rating       # { stars 1-5, comment }
 GET  /api/fleet/subscription · POST /api/fleet/subscription/checkout   # { method: CASH | PHONEPE }
 GET  /api/fleet/subscription/orders/:orderId
+PUT  /api/fleet/subscription/billing      # { companyName, gstin, billingAddress, city, state }
+GET  /api/fleet/subscription/payments/:id/invoice   # -> { url } valid 10 minutes
+GET  /api/invoices/:id.pdf?t=<token>[&download=1]   # the invoice / receipt PDF
 POST /api/payments/phonepe/webhook        # PhonePe server callback
 ```
 Without an active subscription, driver phone numbers come back masked to the last 3 digits.
@@ -330,7 +348,10 @@ Without an active subscription, driver phone numbers come back masked to the las
 ### Notifications (drivers and fleet owners)
 ```
 GET /api/notifications · GET /api/notifications/unread-count · PUT /api/notifications/read-all
+POST /api/push/token · DELETE /api/push/token   # { token, platform } device registration for push
 ```
+
+Uploaded files (`/uploads/...`) need a signed link. API responses sign them automatically (valid at least 24 hours); unsigned links return 403.
 
 ### Admin (requires admin JWT)
 ```
@@ -346,7 +367,15 @@ GET  /api/admin/fleet-owners · GET /api/admin/fleet-owners/:id
 PUT  /api/admin/fleet-owners/:id/status
 GET  /api/admin/payments?status=&method=
 PUT  /api/admin/payments/:id             # { decision: CONFIRM | REJECT }  (cash payments)
+GET  /api/admin/payments/:id/invoice     # -> { url }
+PUT  /api/admin/drivers/:id              # edit names, DOB, mobile, alternate mobile, vehicle types, routes, address, experience
+PUT  /api/admin/fleet-owners/:id         # edit names, mobile, company, city, billing address, state, GSTIN
+PUT  /api/admin/accounts/:userId/active  # { active, reason }  deactivate / reactivate a login
+GET  /api/admin/duplicates · POST /api/admin/duplicates/resolve   # { mobileNumber, keepDriverId }
+GET  /api/admin/export/:kind             # drivers | fleet-owners | payments  (CSV, opens in Excel)
+GET  /api/admin/audit?entity=&action=&entityId=&page=
 ```
+Admin login locks for 15 minutes after 5 wrong passwords. OTP: one send per 30 s, 5 per hour per phone; 5 wrong codes lock that phone for 15 minutes.
 
 ---
 

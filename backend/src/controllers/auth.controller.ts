@@ -17,6 +17,23 @@ const normalizePhone = (raw: unknown) => String(raw ?? '').replace(/\D/g, '').re
 /* Until an SMS provider is connected, OTP_TEST_MODE accepts the fixed code 1234 for every number. */
 const otpIsValid = (otp: unknown) => config.otp.testMode && String(otp) === config.otp.testCode;
 
+/* Limits per phone number, stored in the database so a restart doesn't reset them and many drivers behind one
+   mobile-network IP don't block each other. */
+const OTP_LIMITS = { sendCooldownS: 30, sendsPerHour: 5, failsPer15Min: 5 };
+const otpEvents = (phone: string, kind: 'SEND' | 'FAIL', sinceMs: number) =>
+  prisma.otpEvent.findMany({ where: { phone, kind, createdAt: { gte: new Date(Date.now() - sinceMs) } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+const retryIn = (from: Date, windowMs: number) => Math.max(1, Math.ceil((from.getTime() + windowMs - Date.now()) / 1000));
+
+/* null when the number may try again, otherwise the seconds to wait */
+const verifyLockedFor = async (phone: string) => {
+  const fails = await otpEvents(phone, 'FAIL', 15 * 60e3);
+  return fails.length >= OTP_LIMITS.failsPer15Min ? retryIn(fails[OTP_LIMITS.failsPer15Min - 1].createdAt, 15 * 60e3) : null;
+};
+const tooMany = (res: Response, seconds: number, error: string) => {
+  res.setHeader('Retry-After', String(seconds));
+  res.status(429).json({ success: false, error, code: 'OTP_LIMIT', retryAfter: seconds });
+};
+
 type UserWithProfiles = NonNullable<Awaited<ReturnType<typeof findUserWithProfiles>>>;
 const findUserWithProfiles = (where: { id: string } | { phone: string }) =>
   prisma.user.findUnique({ where, include: { driver: true, fleetOwner: true } });
@@ -94,6 +111,16 @@ export class AuthController {
       if (!config.otp.testMode) {
         res.status(503).json({ success: false, error: 'SMS service is not configured yet' }); return;
       }
+      const sends = await otpEvents(phone, 'SEND', 3600e3);
+      if (sends[0] && Date.now() - sends[0].createdAt.getTime() < OTP_LIMITS.sendCooldownS * 1000) {
+        const wait = retryIn(sends[0].createdAt, OTP_LIMITS.sendCooldownS * 1000);
+        tooMany(res, wait, `Please wait ${wait} seconds before asking for a new OTP`); return;
+      }
+      if (sends.length >= OTP_LIMITS.sendsPerHour) {
+        const wait = retryIn(sends[OTP_LIMITS.sendsPerHour - 1].createdAt, 3600e3);
+        tooMany(res, wait, `Too many OTP requests for this number. Try again in ${Math.ceil(wait / 60)} minutes.`); return;
+      }
+      await prisma.otpEvent.create({ data: { phone, kind: 'SEND', ipAddress: req.ip } });
       const user = await prisma.user.findUnique({ where: { phone }, select: { role: true } });
       res.json({ success: true, data: { phone, isRegistered: !!user, role: user?.role ?? null, testMode: true } });
     } catch (e) {
@@ -107,7 +134,12 @@ export class AuthController {
     try {
       const phone = normalizePhone(req.body?.phone);
       if (!PHONE_RE.test(phone)) { res.status(400).json({ success: false, error: 'Enter a valid 10-digit mobile number' }); return; }
-      if (!otpIsValid(req.body?.otp)) { res.status(401).json({ success: false, error: 'Incorrect OTP' }); return; }
+      const locked = await verifyLockedFor(phone);
+      if (locked) { tooMany(res, locked, `Too many wrong OTPs. Try again in ${Math.ceil(locked / 60)} minutes.`); return; }
+      if (!otpIsValid(req.body?.otp)) {
+        await prisma.otpEvent.create({ data: { phone, kind: 'FAIL', ipAddress: req.ip } });
+        res.status(401).json({ success: false, error: 'Incorrect OTP' }); return;
+      }
 
       const user = await findUserWithProfiles({ phone });
       if (user) {

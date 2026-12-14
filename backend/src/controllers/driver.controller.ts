@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
-import { ROUTE_TYPES, str, cleanPhone, isPhone } from '../lib/access';
+import { ROUTE_TYPES, str, cleanPhone, isPhone, isOwnFileUrl, normalizeFileUrl } from '../lib/access';
 
 
 export class DriverController {
@@ -41,24 +41,28 @@ export class DriverController {
 
       if (step === 1) {
         const { fullName, dateOfBirth, gender, mobileNumber, alternateMobile, registrationType, profilePhotoUrl, address } = req.body;
+        if (profilePhotoUrl && !isOwnFileUrl(profilePhotoUrl)) { res.status(400).json({ success: false, error: 'Upload the photo again' }); return; }
+        // Phone sign-in accounts keep the verified login number as the number owners see
+        const mobile = user.phone ?? (typeof mobileNumber === 'string' && /^[6-9]\d{9}$/.test(mobileNumber) ? mobileNumber : undefined);
         await prisma.driver.update({
           where: { id: driverId },
           data: {
-            fullName,
+            fullName: typeof fullName === 'string' && fullName.trim() ? str(fullName, 80) : undefined,
             dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : undefined,
-            gender,
-            mobileNumber,
-            alternateMobile,
-            registrationType,
-            profilePhotoUrl: profilePhotoUrl || undefined,
+            gender: typeof gender === 'string' ? str(gender, 20) : undefined,
+            mobileNumber: mobile,
+            alternateMobile: typeof alternateMobile === 'string' ? str(alternateMobile, 15) : undefined,
+            registrationType: registrationType === 'DRIVER_WITH_VEHICLE' || registrationType === 'DRIVER_ONLY' ? registrationType : undefined,
+            profilePhotoUrl: profilePhotoUrl ? normalizeFileUrl(profilePhotoUrl) : undefined,
           },
         });
-        if (address) {
-          await prisma.driverAddress.upsert({
-            where: { driverId },
-            create: { ...address, driverId },
-            update: { ...address, driverId },
-          });
+        if (address && typeof address === 'object') {
+          const a = {
+            doorNumber: str(address.doorNumber, 40), street: str(address.street), village: str(address.village, 80),
+            district: str(address.district, 80), state: str(address.state, 60), pinCode: str(address.pinCode, 6),
+          };
+          const sent = Object.fromEntries(Object.entries(a).filter(([k]) => address[k] !== undefined)); // partial updates keep the rest
+          await prisma.driverAddress.upsert({ where: { driverId }, create: { ...a, driverId }, update: sent });
         }
       } else if (step === 2) {
         const { experience, licence, emergencyContact } = req.body;

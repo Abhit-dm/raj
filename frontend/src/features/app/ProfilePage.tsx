@@ -12,6 +12,7 @@ import { authService } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { APP_VERSION, CONTACT } from '../../config/site';
 import { Avatar } from '../driver/DriverHome';
+import { unregisterPush } from '../../lib/push';
 
 export const ProfilePage = () => {
   const t = useT();
@@ -28,6 +29,7 @@ export const ProfilePage = () => {
   const phone = user?.phone ?? profile?.mobileNumber ?? '';
 
   const signOut = async () => {
+    await unregisterPush();
     try { await authService.logout(); } catch { /* already signed out on the server */ }
     logout();
     qc.clear();

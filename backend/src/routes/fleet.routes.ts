@@ -38,5 +38,7 @@ router.post('/bookings/:id/rating', bookings.rate);
 router.get('/subscription', subs.status);
 router.post('/subscription/checkout', subs.checkout);
 router.get('/subscription/orders/:orderId', subs.orderStatus);
+router.put('/subscription/billing', subs.updateBilling);
+router.get('/subscription/payments/:id/invoice', subs.ownerInvoiceLink);
 
 export default router;

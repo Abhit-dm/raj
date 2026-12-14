@@ -249,4 +249,13 @@ export const ml: Dict = {
   see_plan: "പ്ലാൻ കാണുക",
   back_exit: "പുറത്തുകടക്കാൻ വീണ്ടും ബാക്ക് അമർത്തുക",
   location_needed: "തുടരാൻ ലൊക്കേഷൻ ഓണാക്കുക",
+  billing_details: "ബില്ലിംഗ് വിവരങ്ങൾ",
+  billing_details_sub: "നിങ്ങളുടെ GST ഇൻവോയ്സിൽ അച്ചടിക്കും. ഇൻപുട്ട് ടാക്സ് ക്രെഡിറ്റിനായി GSTIN ചേർക്കുക.",
+  gstin_optional: "GSTIN (ഐച്ഛികം)",
+  gstin_hint: "15 അക്ഷരങ്ങൾ, ഉദാ. 36ABCDE1234F1Z5",
+  billing_address: "ബില്ലിംഗ് വിലാസം",
+  choose_state: "സംസ്ഥാനം തിരഞ്ഞെടുക്കുക",
+  receipt: "രസീത്",
+  billing_missing: "GST ഇൻവോയ്സിനായി ബില്ലിംഗ് വിവരങ്ങൾ ചേർക്കുക",
+  billing_saved: "ബില്ലിംഗ് വിവരങ്ങൾ സേവ് ചെയ്തു",
 };

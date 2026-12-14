@@ -1,5 +1,6 @@
 /* Role, subscription and privacy helpers shared by the controllers. */
 import { prisma } from './prisma';
+import { pushConfigured, pushToUser } from './push';
 
 export const DRIVER_ROLES = ['DRIVER', 'DRIVER_FLEET'];
 export const FLEET_ROLES = ['FLEET_OWNER', 'DRIVER_FLEET'];
@@ -41,15 +42,29 @@ export const activeBookingForDriver = (driverId: string) =>
 const CLOUDINARY = process.env.CLOUDINARY_CLOUD_NAME ? `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/` : null;
 export const isOwnFileUrl = (url: unknown): url is string => {
   if (typeof url !== 'string' || url.length > 500) return false;
-  const path = url.replace(/^https?:\/\/[^/]+(?=\/uploads\/)/, ''); // absolute form used by the mobile app
-  if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(path)) return true;
+  if (/^\/uploads\/[A-Za-z0-9._-]+$/.test(normalizeFileUrl(url))) return true;
   return !!CLOUDINARY && url.startsWith(CLOUDINARY);
 };
-/* Store the short /uploads/... form so links keep working if the server address changes */
-export const normalizeFileUrl = (url: string) => url.replace(/^https?:\/\/[^/]+(?=\/uploads\/)/, '');
+/* Store the short /uploads/... form (no host, no signature) so links keep working if the server address changes.
+   The app sends back the signed absolute links it was given. */
+export const normalizeFileUrl = (url: string) =>
+  /^(?:https?:\/\/[^/?#]+)?\/uploads\//.test(url)
+    ? url.replace(/^https?:\/\/[^/?#]+(?=\/uploads\/)/, '').replace(/[?#].*$/, '')
+    : url;
 
-export const notify = (to: { driverId?: string; fleetOwnerId?: string }, title: string, message: string, type: 'JOB' | 'BOOKING' | 'PAYMENT' | 'APPROVAL' | 'REJECTION' | 'DOCUMENT' | 'REGISTRATION' | 'SYSTEM', link?: string) =>
-  prisma.notification.create({ data: { ...to, title, message, type, link } }).catch((e) => console.error('notify failed', e));
+/* In-app alert, also sent to the user's phones as a push notification when Firebase is set up */
+export const notify = async (to: { driverId?: string; fleetOwnerId?: string }, title: string, message: string, type: 'JOB' | 'BOOKING' | 'PAYMENT' | 'APPROVAL' | 'REJECTION' | 'DOCUMENT' | 'REGISTRATION' | 'SYSTEM', link?: string) => {
+  try {
+    await prisma.notification.create({ data: { ...to, title, message, type, link } });
+    if (!pushConfigured()) return;
+    const owner = to.driverId
+      ? await prisma.driver.findUnique({ where: { id: to.driverId }, select: { userId: true } })
+      : to.fleetOwnerId ? await prisma.fleetOwner.findUnique({ where: { id: to.fleetOwnerId }, select: { userId: true } }) : null;
+    if (owner) void pushToUser(owner.userId, title, message, link);
+  } catch (e) {
+    console.error('notify failed', e);
+  }
+};
 
 /* Exact age check: a person becomes 18 on their 18th birthday */
 export const adultFrom = (dob: Date) => new Date(Date.UTC(dob.getUTCFullYear() + 18, dob.getUTCMonth(), dob.getUTCDate()));

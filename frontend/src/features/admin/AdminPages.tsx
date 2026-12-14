@@ -11,6 +11,7 @@ import { VEHICLE_TYPES } from '../../config/vehicles';
 import { translate } from '../../i18n';
 import { cn } from '../../lib/utils';
 import { DRIVER_BUCKETS, useAdminStats } from './AdminLayout';
+import { DeactivatedBadge, ExportButton } from './AdminTools';
 
 export const STATUS_LABEL: Record<string, string> = {
   PROFILE_INCOMPLETE: 'Profile incomplete', SUBMITTED: 'Waiting review', UNDER_REVIEW: 'Under review', APPROVED: 'Approved',
@@ -47,7 +48,11 @@ export const AdminLoginPage = () => {
       localStorage.setItem('adminRefreshToken', res.data.data.refreshToken);
       navigate('/admin/drivers?bucket=completed');
     } catch (err) {
-      setError((err as { response?: { status?: number } })?.response?.status === 401 ? 'Invalid email or password' : apiError(err));
+      const r = (err as { response?: { status?: number; data?: { attemptsLeft?: number } } })?.response;
+      if (r?.status === 401) {
+        const left = r.data?.attemptsLeft;
+        setError(typeof left === 'number' ? `Invalid email or password. ${left} attempt${left === 1 ? '' : 's'} left before a 15-minute lock.` : 'Invalid email or password');
+      } else setError(apiError(err));
     } finally { setBusy(false); }
   };
 
@@ -79,7 +84,7 @@ export const AdminLoginPage = () => {
 
 type DriverRow = {
   id: string; fullName: string; mobileNumber: string; registrationId: string; verificationStatus: string; registrationType: string;
-  profilePhotoUrl?: string | null; createdAt: string; vehicleTypes: string[]; createdByAdmin: boolean;
+  profilePhotoUrl?: string | null; createdAt: string; vehicleTypes: string[]; createdByAdmin: boolean; user?: { isActive: boolean };
   documents: { documentType: string; verificationStatus: string }[]; vehicles: { id: string }[]; address?: { district: string; state: string } | null;
 };
 
@@ -109,7 +114,10 @@ export const AdminDriversPage = () => {
           <h1 className="font-display text-[24px] font-bold text-brand-navy">{title}</h1>
           <p className="text-[14px] text-slate-500">{data?.total ?? '…'} driver{data?.total === 1 ? '' : 's'}</p>
         </div>
-        <Link to="/admin/drivers/new" className={cn(adminBtn, 'bg-brand-navy text-white')}><UserPlus className="h-4 w-4" /> Register a driver</Link>
+        <div className="flex flex-wrap gap-2">
+          <ExportButton kind="drivers" />
+          <Link to="/admin/drivers/new" className={cn(adminBtn, 'bg-brand-navy text-white')}><UserPlus className="h-4 w-4" /> Register a driver</Link>
+        </div>
       </div>
 
       {/* Summary tiles double as filters */}
@@ -162,7 +170,7 @@ export const AdminDriversPage = () => {
                         <p className="flex items-center gap-1.5 text-[13px] text-slate-600"><FileText className="h-3.5 w-3.5" /> {d.documents.length} uploaded</p>
                         {rc && <p className="mt-0.5 text-[12px]">RC: <AdminStatus status={rc.verificationStatus} /></p>}
                       </td>
-                      <td className="px-4 py-3"><AdminStatus status={d.verificationStatus} /></td>
+                      <td className="px-4 py-3"><AdminStatus status={d.verificationStatus} />{d.user && !d.user.isActive && <DeactivatedBadge className="ml-1 mt-1" />}</td>
                       <td className="px-4 py-3 text-[13px] text-slate-500">{format(new Date(d.createdAt), 'd MMM yyyy')}</td>
                       <td className="px-4 py-3 text-right"><ChevronRight className="inline h-4 w-4 text-slate-300" /></td>
                     </tr>

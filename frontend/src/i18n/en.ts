@@ -157,6 +157,9 @@ export const en = {
   pay_status_FAILED: 'Failed', pay_status_CANCELLED: 'Cancelled', checking_payment: 'Checking payment…',
   sub_required: 'This needs a subscription', sub_required_sub: 'Subscribe for ₹{a} a month + GST to post jobs, book drivers and call them.',
   see_plan: 'See plan', back_exit: 'Press back again to exit', location_needed: 'Turn on location to continue',
+  billing_details: 'Billing details', billing_details_sub: 'Printed on your GST invoice. Add a GSTIN to claim input tax credit.',
+  gstin_optional: 'GSTIN (optional)', gstin_hint: '15 characters, e.g. 36ABCDE1234F1Z5', billing_address: 'Billing address',
+  choose_state: 'Choose state', receipt: 'Receipt', billing_missing: 'Add your billing details for GST invoices', billing_saved: 'Billing details saved',
 };
 
 export type TranslationKey = keyof typeof en;

@@ -249,4 +249,13 @@ export const te: Dict = {
   see_plan: "ప్లాన్ చూడండి",
   back_exit: "బయటకు వెళ్లడానికి మళ్లీ బ్యాక్ నొక్కండి",
   location_needed: "కొనసాగడానికి లొకేషన్ ఆన్ చేయండి",
+  billing_details: "బిల్లింగ్ వివరాలు",
+  billing_details_sub: "మీ GST ఇన్వాయిస్‌పై ముద్రించబడుతుంది. ఇన్‌పుట్ టాక్స్ క్రెడిట్ కోసం GSTIN జోడించండి.",
+  gstin_optional: "GSTIN (ఐచ్ఛికం)",
+  gstin_hint: "15 అక్షరాలు, ఉదా. 36ABCDE1234F1Z5",
+  billing_address: "బిల్లింగ్ చిరునామా",
+  choose_state: "రాష్ట్రం ఎంచుకోండి",
+  receipt: "రసీదు",
+  billing_missing: "GST ఇన్వాయిస్‌ల కోసం బిల్లింగ్ వివరాలు జోడించండి",
+  billing_saved: "బిల్లింగ్ వివరాలు సేవ్ అయ్యాయి",
 };

@@ -8,6 +8,7 @@ import { useT } from './i18n';
 import { AppRoutes } from './routes/AppRoutes';
 import { BrandStyles } from './components/app/Brand';
 import { SplashIntro } from './components/app/SplashIntro';
+import { usePushNotifications } from './lib/push';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60, retry: 1, refetchOnWindowFocus: false } },
@@ -35,6 +36,12 @@ const BackButton = () => {
   return null;
 };
 
+/* Phone push notifications (off until Firebase is set up, see lib/push.ts) */
+const PushSetup = () => {
+  usePushNotifications();
+  return null;
+};
+
 function App() {
   const [splash, setSplash] = useState(shouldShowSplash);
   const done = useCallback(() => setSplash(false), []);
@@ -44,6 +51,7 @@ function App() {
         <BrandStyles />
         <BrowserRouter>
           <BackButton />
+          <PushSetup />
           <AppRoutes />
         </BrowserRouter>
         {splash && <SplashIntro onDone={done} />}

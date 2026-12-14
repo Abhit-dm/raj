@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { ArrowLeft, Check, ExternalLink, FileText, MapPin, Phone, RotateCcw, ShieldCheck, Truck, X } from 'lucide-react';
+import { ArrowLeft, Check, History, ExternalLink, FileText, MapPin, Phone, RotateCcw, ShieldCheck, Truck, X } from 'lucide-react';
 import { adminService } from '../../services/adminApi';
 import { apiError, fileUrl } from '../../services/api';
 import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/utils';
 import { AdminStatus, adminBtn, adminInput, vehicleLabel } from './AdminPages';
+import { AccountActiveButton, DeactivatedBadge, EditDriverButton } from './AdminTools';
 
 const DOC_LABEL: Record<string, string> = {
   PROFILE_PHOTO: 'Profile photo', AADHAAR_CARD: 'Aadhaar card', DRIVING_LICENCE_FRONT: 'Driving licence (front)',
@@ -16,13 +17,13 @@ const DOC_LABEL: Record<string, string> = {
 
 type Doc = { id: string; documentType: string; fileUrl: string; mimeType: string; verificationStatus: string; rejectionReason?: string | null; uploadedAt: string };
 type Detail = {
-  id: string; fullName: string; registrationId: string; mobileNumber: string; dateOfBirth?: string | null; profilePhotoUrl?: string | null;
+  id: string; fullName: string; firstName?: string | null; lastName?: string | null; alternateMobile?: string | null; registrationId: string; mobileNumber: string; dateOfBirth?: string | null; profilePhotoUrl?: string | null;
   registrationType: string; vehicleTypes: string[]; verificationStatus: string; createdAt: string; submittedAt?: string | null;
   isAvailable: boolean; locationUpdatedAt?: string | null; createdByAdmin: boolean;
   preferredRoutes: string[]; currentRoute?: string | null; badgeNumber?: string | null; badgeExpiry?: string | null;
   ratingAvg: number; ratingCount: number;
   employments: { id: string; companyName: string; fleetSize?: number | null; ownerPhone?: string | null; experienceYears?: number | null; routes: string[] }[];
-  user: { phone?: string | null; language: string };
+  user: { id: string; phone?: string | null; language: string; isActive: boolean };
   address?: { doorNumber: string; street: string; village: string; district: string; state: string; pinCode: string } | null;
   drivingLicence?: { licenceNumber: string; licenceClass: string; issuingAuthority: string; issueDate: string; expiryDate: string; stateOfIssue: string } | null;
   drivingExperience?: { totalYears: number; preferredLocation?: string | null; previousCompany?: string | null; willingLongDistance: boolean } | null;
@@ -88,6 +89,12 @@ export const AdminDriverDetail = () => {
           <div className="mt-2 flex flex-wrap items-center gap-2"><AdminStatus status={dr.verificationStatus} />
             {dr.createdByAdmin && <span className="rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold">Added by admin</span>}
             <span className="rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-semibold">{dr.isAvailable ? '● Online' : 'Offline'}</span>
+            {!dr.user.isActive && <DeactivatedBadge />}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <EditDriverButton driver={dr} onDone={refresh} />
+            <AccountActiveButton userId={dr.user.id} isActive={dr.user.isActive} onDone={refresh} />
+            <Link to={`/admin/audit?entityId=${dr.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
