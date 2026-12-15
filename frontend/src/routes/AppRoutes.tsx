@@ -18,13 +18,18 @@ import { FleetJobs, FleetJobForm, FleetJobApplicants } from '../features/fleet/F
 import { FleetTrips, FleetTripDetail } from '../features/fleet/FleetTrips';
 import { FleetDriverProfile, FleetBookDriver } from '../features/fleet/FleetBooking';
 import { SubscriptionPage } from '../features/fleet/SubscriptionPage';
-import { AlertsPage } from '../features/app/AlertsPage';
+import { AlertsPage, DriverAlertsPage } from '../features/app/AlertsPage';
 import { AdminPaymentsPage } from '../features/admin/AdminPayments';
 import { AdminLayout } from '../features/admin/AdminLayout';
 import { AdminAddDriverPage, AdminDriversPage, AdminLoginPage } from '../features/admin/AdminPages';
 import { AdminDriverDetail } from '../features/admin/AdminDriverDetail';
 import { AdminFleetOwnerDetail, AdminFleetOwnersPage } from '../features/admin/AdminFleet';
 import { AdminAuditPage, AdminDuplicatesPage } from '../features/admin/AdminTools';
+import { PartnerDownline, PartnerHome, PartnerJoin, PartnerLayout } from '../features/partner/PartnerPages';
+import { FleetJourney } from '../features/fleet/FleetJourney';
+import { AdminEmployeesPage, AdminTasksPage } from '../features/admin/AdminStaff';
+import { AdminAffiliateDetail, AdminAffiliatesPage } from '../features/admin/AdminAffiliates';
+import { AdminRoadAlertsPage } from '../features/admin/AdminRoadAlerts';
 import { useAuthStore, useHomePath } from '../store/authStore';
 
 /* Old sprint-1 links (/dashboard, /register, ...) go to the right place */
@@ -39,6 +44,9 @@ export const AppRoutes = () => (
     <Route path="/login" element={<LoginPage />} />
     <Route path="/signup" element={<SignupFlow />} />
     <Route path="/signup/:step" element={<SignupFlow />} />
+    {/* Referral links (/join?ref=CODE): ReferralCapture saves the code, sign-up prefills it */}
+    <Route path="/join" element={<Navigate to="/signup" replace />} />
+    <Route path="/partner/join/:token" element={<PartnerJoin />} />
 
     <Route element={<AppLayout app="driver" />}>
       <Route path="/driver" element={<DriverHome />} />
@@ -46,7 +54,7 @@ export const AppRoutes = () => (
       <Route path="/driver/trips" element={<DriverTrips />} />
       <Route path="/driver/trips/:id" element={<DriverTripDetail />} />
       <Route path="/driver/documents" element={<DriverDocuments />} />
-      <Route path="/driver/alerts" element={<AlertsPage />} />
+      <Route path="/driver/alerts" element={<DriverAlertsPage />} />
       <Route path="/driver/profile" element={<ProfilePage />} />
       <Route path="/driver/task/:task" element={<DriverTask />} />
     </Route>
@@ -63,8 +71,15 @@ export const AppRoutes = () => (
       <Route path="/fleet/trips/:id" element={<FleetTripDetail />} />
       <Route path="/fleet/vehicles/new" element={<FleetAddVehicle />} />
       <Route path="/fleet/subscription" element={<SubscriptionPage />} />
+      <Route path="/fleet/journey" element={<FleetJourney />} />
       <Route path="/fleet/alerts" element={<AlertsPage />} />
       <Route path="/fleet/profile" element={<ProfilePage />} />
+    </Route>
+
+    <Route element={<PartnerLayout />}>
+      <Route path="/partner" element={<PartnerHome />} />
+      <Route path="/partner/downline" element={<PartnerDownline />} />
+      <Route path="/partner/profile" element={<ProfilePage />} />
     </Route>
 
     {/* Admin */}
@@ -78,6 +93,11 @@ export const AppRoutes = () => (
       <Route path="/admin/payments" element={<AdminPaymentsPage />} />
       <Route path="/admin/duplicates" element={<AdminDuplicatesPage />} />
       <Route path="/admin/audit" element={<AdminAuditPage />} />
+      <Route path="/admin/tasks" element={<AdminTasksPage />} />
+      <Route path="/admin/employees" element={<AdminEmployeesPage />} />
+      <Route path="/admin/affiliates" element={<AdminAffiliatesPage />} />
+      <Route path="/admin/affiliates/:id" element={<AdminAffiliateDetail />} />
+      <Route path="/admin/road-alerts" element={<AdminRoadAlertsPage />} />
     </Route>
     <Route path="/admin" element={<Navigate to="/admin/drivers?bucket=completed" replace />} />
 

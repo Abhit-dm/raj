@@ -13,6 +13,7 @@ import adminRoutes from './routes/admin.routes';
 import uploadRoutes from './routes/upload.routes';
 import fleetRoutes from './routes/fleet.routes';
 import pushRoutes from './routes/push.routes';
+import partnerRoutes from './routes/partner.routes';
 import { SubscriptionController } from './controllers/subscription.controller';
 import { requireFileSignature, signUploadsInResponses } from './lib/files';
 
@@ -77,6 +78,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/fleet', fleetRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/partner', partnerRoutes);
 const subscriptions = new SubscriptionController();
 // Invoice PDF; the signed token in the link is the permission (the phone's browser has no app login)
 app.get('/api/invoices/:id.pdf', subscriptions.invoicePdf);

@@ -75,8 +75,8 @@ export const FleetAddVehicle = () => {
         <div>
           <p className="mb-2 text-[13px] font-semibold text-slate-600">{t('vehicle_type')}</p>
           <div className="flex flex-wrap gap-2">
-            {VEHICLE_TYPES.map(({ code, icon: Icon, key }) => (
-              <Chip key={code} selected={v.vehicleType === code} onClick={() => set('vehicleType', code)} icon={<Icon className={cn('h-[18px] w-[18px]', v.vehicleType === code ? 'text-white' : 'text-brand-orange')} />}>{t(key)}</Chip>
+            {VEHICLE_TYPES.map(({ code, key, emoji }) => (
+              <Chip key={code} selected={v.vehicleType === code} onClick={() => set('vehicleType', code)} icon={<span className="text-[18px] leading-none" aria-hidden>{emoji}</span>}>{t(key)}</Chip>
             ))}
           </div>
           {touched && errors.vehicleType && <p className="mt-1.5 text-[13px] text-red-500">{errors.vehicleType}</p>}

@@ -22,6 +22,70 @@ const getOwner = (userId: string) => prisma.fleetOwner.findUnique({ where: { use
 const LOCATION_FRESH_DAYS = 7;
 
 export class FleetController {
+  /* GET /fleet/journey: the owner's story with RajWorthman — milestones, totals and level */
+  journey = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const owner = await prisma.fleetOwner.findUnique({ where: { userId: req.user!.userId } });
+      if (!owner) { res.status(404).json({ success: false, error: 'Fleet owner profile not found' }); return; }
+      const id = owner.id;
+      const [approval, firstVehicle, vehicles, firstJob, jobs, hires, firstBooking, bookings, completed, firstDone, drivers, ratings, payments, plan, firstPayment] = await Promise.all([
+        prisma.auditLog.findFirst({ where: { entity: 'FleetOwner', entityId: id, action: 'FLEET_APPROVED' }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+        prisma.fleetVehicle.findFirst({ where: { ownerId: id }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+        prisma.fleetVehicle.count({ where: { ownerId: id } }),
+        prisma.jobPost.findFirst({ where: { ownerId: id }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+        prisma.jobPost.count({ where: { ownerId: id } }),
+        prisma.jobApplication.count({ where: { job: { ownerId: id }, status: 'ACCEPTED' } }),
+        prisma.booking.findFirst({ where: { ownerId: id }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
+        prisma.booking.count({ where: { ownerId: id } }),
+        prisma.booking.findMany({ where: { ownerId: id, status: 'COMPLETED' }, select: { startedAt: true, completedAt: true }, orderBy: { completedAt: 'asc' } }),
+        prisma.booking.findFirst({ where: { ownerId: id, status: 'COMPLETED' }, orderBy: { completedAt: 'asc' }, select: { completedAt: true } }),
+        prisma.booking.findMany({ where: { ownerId: id, status: 'COMPLETED' }, distinct: ['driverId'], select: { driverId: true } }),
+        prisma.driverRating.aggregate({ where: { ownerId: id }, _count: { _all: true }, _avg: { stars: true } }),
+        prisma.payment.aggregate({ where: { ownerId: id, status: 'SUCCESS' }, _sum: { totalAmount: true }, _count: { _all: true } }),
+        activeSubscription(id),
+        prisma.payment.findFirst({ where: { ownerId: id, status: 'SUCCESS' }, orderBy: { createdAt: 'asc' }, select: { confirmedAt: true, createdAt: true } }),
+      ]);
+      const trips = completed.length;
+      const tripHours = Math.round(completed.reduce((h, b) => h + (b.startedAt && b.completedAt ? (b.completedAt.getTime() - b.startedAt.getTime()) / 3600e3 : 0), 0));
+      const nth = (n: number) => completed[n - 1]?.completedAt ?? null;
+
+      const LEVELS = [{ key: 'STARTER', trips: 0 }, { key: 'BRONZE', trips: 1 }, { key: 'SILVER', trips: 10 }, { key: 'GOLD', trips: 50 }, { key: 'PLATINUM', trips: 200 }];
+      const li = LEVELS.reduce((i, l, k) => (trips >= l.trips ? k : i), 0);
+      const next = LEVELS[li + 1] ?? null;
+
+      // In the order they usually happen; `at` is null until reached
+      const milestones = [
+        { key: 'JOINED', at: owner.createdAt },
+        { key: 'APPROVED', at: approval?.createdAt ?? (owner.verificationStatus === 'APPROVED' ? owner.updatedAt : null) },
+        { key: 'FIRST_VEHICLE', at: firstVehicle?.createdAt ?? null },
+        { key: 'SUBSCRIBED', at: firstPayment ? firstPayment.confirmedAt ?? firstPayment.createdAt : null },
+        { key: 'FIRST_JOB', at: firstJob?.createdAt ?? null },
+        { key: 'FIRST_BOOKING', at: firstBooking?.createdAt ?? null },
+        { key: 'FIRST_TRIP', at: firstDone?.completedAt ?? null },
+        { key: 'TRIPS_10', at: nth(10) },
+        { key: 'TRIPS_50', at: nth(50) },
+      ];
+      res.json({
+        success: true,
+        data: {
+          since: owner.createdAt,
+          days: Math.max(1, Math.ceil((Date.now() - owner.createdAt.getTime()) / 86400e3)),
+          level: { key: LEVELS[li].key, next: next?.key ?? null, tripsToNext: next ? next.trips - trips : 0, progress: next ? Math.round(((trips - LEVELS[li].trips) / (next.trips - LEVELS[li].trips)) * 100) : 100 },
+          totals: {
+            vehicles, jobs, hires, bookings, trips, tripHours, drivers: drivers.length,
+            ratingsGiven: ratings._count._all, avgStarsGiven: ratings._avg.stars ? Math.round(ratings._avg.stars * 10) / 10 : null,
+            payments: payments._count._all, paidPaise: payments._sum.totalAmount ?? 0,
+          },
+          plan: plan ? { endsAt: plan.endsAt } : null,
+          milestones,
+        },
+      });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, error: 'Could not load your journey' });
+    }
+  };
+
   getMe = async (req: Request, res: Response): Promise<void> => {
     try {
       const owner = await prisma.fleetOwner.findUnique({

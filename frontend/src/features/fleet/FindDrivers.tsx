@@ -130,8 +130,8 @@ export const FindDrivers = () => {
         <div className="absolute inset-x-0 top-0 z-[600] space-y-2 px-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 10px)' }}>
           <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
             <Chip selected={!vehicleType} onClick={() => setVehicleType('')}>{t('all_vehicles')}</Chip>
-            {VEHICLE_TYPES.map(({ code, key }) => (
-              <Chip key={code} selected={vehicleType === code} onClick={() => setVehicleType(code)}>{t(key)}</Chip>
+            {VEHICLE_TYPES.map(({ code, key, emoji }) => (
+              <Chip key={code} selected={vehicleType === code} onClick={() => setVehicleType(code)} icon={<span className="text-[17px] leading-none" aria-hidden>{emoji}</span>}>{t(key)}</Chip>
             ))}
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -141,8 +141,8 @@ export const FindDrivers = () => {
           </div>
         </div>
         <div className="absolute bottom-10 right-3 z-[600] flex flex-col gap-2">
-          <button aria-label="My location" onClick={locate} className="pressable grid h-11 w-11 place-items-center rounded-full bg-white text-brand-navy shadow-card"><LocateFixed className="h-5 w-5" /></button>
-          <button aria-label="Refresh" onClick={() => refetch()} className="pressable grid h-11 w-11 place-items-center rounded-full bg-white text-brand-navy shadow-card"><RefreshCw className={cn('h-5 w-5', isFetching && 'animate-spin')} /></button>
+          <button aria-label="My location" onClick={locate} className="pressable grid h-11 w-11 place-items-center rounded-full glass glass-edge text-brand-navy shadow-card"><LocateFixed className="h-5 w-5" /></button>
+          <button aria-label="Refresh" onClick={() => refetch()} className="pressable grid h-11 w-11 place-items-center rounded-full glass glass-edge text-brand-navy shadow-card"><RefreshCw className={cn('h-5 w-5', isFetching && 'animate-spin')} /></button>
         </div>
       </div>
 
@@ -154,7 +154,7 @@ export const FindDrivers = () => {
             <h1 className="text-[19px] font-bold text-brand-navy">{t('drivers_near_you')}</h1>
             <p className="text-[13px] text-slate-500">{drivers.length} · {t('search_radius', { d: radiusKm })}</p>
           </div>
-          <div className="flex rounded-full bg-white p-1 shadow-card">
+          <div className="flex rounded-full glass glass-edge p-1 shadow-card">
             {RADII.map((r) => (
               <button key={r} onClick={() => setRadiusKm(r)} className={cn('rounded-full px-2.5 py-1.5 text-[12px] font-bold', radiusKm === r ? 'bg-brand-navy text-white' : 'text-slate-500')}>{r}</button>
             ))}
@@ -163,7 +163,7 @@ export const FindDrivers = () => {
 
         <div className="space-y-2.5 px-4 pb-6 pt-3">
           {!centre || (isFetching && !found) ? <Spinner className="py-10" /> : drivers.length === 0 ? (
-            <div className="rounded-3xl bg-white p-6 text-center shadow-card">
+            <div className="rounded-3xl glass glass-edge p-6 text-center shadow-card">
               <UserRound className="mx-auto mb-2 h-10 w-10 text-slate-300" />
               <p className="text-[15px] font-semibold text-brand-navy">{t('no_drivers')}</p>
               {radiusKm < 100 && <Btn size="md" variant="outline" className="mt-3" onClick={() => setRadiusKm(RADII[RADII.indexOf(radiusKm) + 1])}>{t('search_radius', { d: RADII[RADII.indexOf(radiusKm) + 1] })}</Btn>}
@@ -205,7 +205,7 @@ const DriverCard = ({ d, selected, onSelect, onLocked, onProfile, onBook }: {
 }) => {
   const t = useT();
   return (
-    <div className={cn('rounded-3xl bg-white p-3.5 shadow-card transition-shadow', selected && 'ring-2 ring-brand-orange')}>
+    <div className={cn('rounded-3xl glass glass-edge p-3.5 shadow-card transition-shadow', selected && 'ring-2 ring-brand-orange')}>
       <button onClick={onSelect} className="flex w-full items-center gap-3 text-left">
         <span className="relative shrink-0">
           {d.photoUrl

@@ -9,6 +9,8 @@ const ctrl = new AuthController();
 router.post('/otp/send', ctrl.sendOtp);
 router.post('/otp/verify', ctrl.verifyOtp);
 router.post('/signup', ctrl.signup);
+router.get('/referral/:code', ctrl.checkReferral);
+router.get('/affiliate-invite/:token', ctrl.checkInvite);
 
 router.post('/login', ctrl.login);
 router.post('/refresh', ctrl.refresh);

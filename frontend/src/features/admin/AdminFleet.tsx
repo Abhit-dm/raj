@@ -9,6 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/utils';
 import { AdminStatus, adminBtn, adminInput, vehicleLabel } from './AdminPages';
 import { AccountActiveButton, DeactivatedBadge, EditFleetButton, ExportButton } from './AdminTools';
+import { SuperOnly } from './AdminLayout';
 
 type OwnerRow = {
   id: string; firstName: string; lastName: string; mobileNumber: string; companyName?: string | null; city?: string | null;
@@ -104,7 +105,7 @@ export const AdminFleetOwnerDetail = () => {
           <div className="mt-3 flex flex-wrap gap-2">
             <EditFleetButton owner={o} onDone={refresh} />
             <AccountActiveButton userId={o.user.id} isActive={o.user.isActive} onDone={refresh} />
-            <Link to={`/admin/audit?entityId=${o.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link>
+            <SuperOnly><Link to={`/admin/audit?entityId=${o.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link></SuperOnly>
           </div>
           {o.rejectionReason && <p className="mt-2 text-[13px] text-orange-200">Reason given: {o.rejectionReason}</p>}
         </div>

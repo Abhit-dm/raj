@@ -107,7 +107,7 @@ export const DriverTrips = () => {
               <p className="mb-2 px-1 text-[13px] font-bold uppercase tracking-wide text-slate-400">{label[g]}</p>
               <div className="space-y-2.5">
                 {items.map((b) => (
-                  <button key={b.id} onClick={() => navigate(`/driver/trips/${b.id}`)} className={cn('pressable flex w-full items-center gap-3 rounded-3xl bg-white p-4 text-left shadow-card', g === 'active' && 'ring-2 ring-brand-orange')}>
+                  <button key={b.id} onClick={() => navigate(`/driver/trips/${b.id}`)} className={cn('pressable flex w-full items-center gap-3 rounded-3xl glass glass-edge p-4 text-left shadow-card', g === 'active' && 'ring-2 ring-brand-orange')}>
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-orange/10 text-brand-orange"><Truck className="h-5 w-5" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-bold text-brand-navy">{b.job?.title ?? b.owner.name}</span>
@@ -218,7 +218,7 @@ export const DriverTripDetail = () => {
       <TopBar title={b.job?.title ?? t('nav_trips')} right={<BookingStatusPill status={b.status} />} />
       <div className="space-y-4 px-4 pb-8">
         {/* Owner */}
-        <div className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-card">
+        <div className="flex items-center gap-3 rounded-3xl glass glass-edge p-4 shadow-card">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-navy text-[18px] font-bold text-white">{b.owner.name.charAt(0)}</span>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-slate-400">{t('owner_label')}</p>
@@ -230,7 +230,7 @@ export const DriverTripDetail = () => {
           )}
         </div>
 
-        <div className="rounded-3xl bg-white p-4 shadow-card"><TripFacts b={b} /></div>
+        <div className="rounded-3xl glass glass-edge p-4 shadow-card"><TripFacts b={b} /></div>
 
         {/* What the driver does next */}
         {b.status === 'REQUESTED' && (
@@ -272,10 +272,10 @@ export const DriverTripDetail = () => {
 
         {b.reportPhotoUrl && <img src={fileUrl(b.reportPhotoUrl)} alt="" className="h-48 w-full rounded-3xl object-cover shadow-card" />}
 
-        {(engaged || b.status === 'COMPLETED') && <div className="rounded-3xl bg-white p-4 shadow-card"><TripTimeline b={b} /></div>}
+        {(engaged || b.status === 'COMPLETED') && <div className="rounded-3xl glass glass-edge p-4 shadow-card"><TripTimeline b={b} /></div>}
 
         {b.rating && (
-          <div className="rounded-3xl bg-white p-4 shadow-card">
+          <div className="rounded-3xl glass glass-edge p-4 shadow-card">
             <p className="text-[22px] text-amber-400">{'★'.repeat(b.rating.stars)}<span className="text-slate-200">{'★'.repeat(5 - b.rating.stars)}</span></p>
             {b.rating.comment && <p className="mt-1 text-[14px] text-slate-600">“{b.rating.comment}”</p>}
           </div>

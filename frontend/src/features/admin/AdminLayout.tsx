@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ClipboardCheck, IndianRupee, FileClock, FileWarning, History, LogOut, Menu, PhoneCall, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
+import { BadgeCheck, Building2, ClipboardCheck, IndianRupee, FileClock, FileWarning, Handshake, History, ListTodo, LogOut, Menu, PhoneCall, TriangleAlert, UserCog, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
 import { adminService } from '../../services/adminApi';
 import { SteeringWheel } from '../../components/app/Brand';
 import { cn } from '../../lib/utils';
@@ -12,6 +12,28 @@ export type AdminStats = {
   work: { openJobs: number; activeTrips: number };
   drivers: Record<'all' | 'incomplete' | 'completed' | 'rc_pending' | 'resubmission' | 'approved' | 'rejected', number>;
   fleet: { total: number; pending: number; approved: number; vehicles: number; subscribers: number };
+  roadAlerts?: { live: number; places: number };
+  team?: { affiliates: number; employees: number };
+};
+
+/* v0.0.4: the super admin sees everything; an employee sees only the sections ticked for them */
+export type StaffSection = 'drivers' | 'fleet' | 'payments' | 'alerts';
+export type AdminMe = { id: string; role: 'ADMIN' | 'EMPLOYEE'; isSuper: boolean; sections: StaffSection[]; name: string; openTasks: number };
+
+export const useAdminMe = () =>
+  useQuery<AdminMe>({ queryKey: ['admin-me'], queryFn: () => adminService.me().then((r) => r.data.data), staleTime: 60_000, refetchInterval: 120_000 });
+export const useIsSuper = () => useAdminMe().data?.isSuper ?? false;
+/* Hides super-admin-only controls (exports, deactivate, history) from employees */
+export const SuperOnly = ({ children }: { children: ReactNode }) => (useIsSuper() ? <>{children}</> : null);
+
+/* Which section an admin page belongs to; null = any staff, 'super' = super admin only */
+const sectionOf = (path: string): StaffSection | 'super' | null => {
+  if (path.startsWith('/admin/drivers') || path.startsWith('/admin/duplicates')) return 'drivers';
+  if (path.startsWith('/admin/fleet-owners')) return 'fleet';
+  if (path.startsWith('/admin/payments')) return 'payments';
+  if (path.startsWith('/admin/road-alerts')) return 'alerts';
+  if (path.startsWith('/admin/audit') || path.startsWith('/admin/employees') || path.startsWith('/admin/affiliates')) return 'super';
+  return null;
 };
 
 export const useAdminStats = () =>
@@ -49,12 +71,16 @@ export const AdminLayout = () => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const { data: stats } = useAdminStats();
+  const { data: me } = useAdminMe();
   if (!localStorage.getItem('adminToken')) return <Navigate to="/admin/login" replace />;
+  const can = (s: StaffSection | 'super' | null) => !s || (me ? (s === 'super' ? me.isSuper : me.sections.includes(s)) : false);
+  // An employee who opens a page outside their sections lands on their task list
+  const allowed = !me || can(sectionOf(location.pathname));
 
   const bucket = new URLSearchParams(location.search).get('bucket') ?? 'all';
   const onDrivers = location.pathname === '/admin/drivers';
   const close = () => setOpen(false);
-  const logout = () => { localStorage.removeItem('adminToken'); localStorage.removeItem('adminRefreshToken'); navigate('/admin/login'); };
+  const logout = () => { localStorage.removeItem('adminToken'); localStorage.removeItem('adminRefreshToken'); localStorage.removeItem('adminRole'); navigate('/admin/login'); };
 
   const sidebar = (
     <aside className="flex h-full w-72 flex-col bg-gradient-to-b from-brand-navy to-brand-ink text-white">
@@ -62,39 +88,68 @@ export const AdminLayout = () => {
         <SteeringWheel className="h-10 w-10" spoke="#FFF3E8" />
         <div>
           <p className="font-display text-[17px] font-bold leading-none">RAJ<span className="text-brand-orange">WORTHMAN</span></p>
-          <p className="mt-1 text-[12px] text-slate-400">Admin panel</p>
+          <p className="mt-1 max-w-[160px] truncate text-[12px] text-slate-400">{me ? (me.isSuper ? 'Super admin' : `Employee · ${me.name}`) : 'Admin panel'}</p>
         </div>
         <button className="ml-auto rounded-lg p-1.5 hover:bg-white/10 lg:hidden" onClick={close} aria-label="Close menu"><X className="h-5 w-5" /></button>
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-4 no-scrollbar">
+        {/* Work first: what the signed-in person has to do today */}
         <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Drivers</p>
-          {DRIVER_BUCKETS.map((b) => (
-            <SideLink key={b.bucket} to={`/admin/drivers?bucket=${b.bucket}`} icon={b.icon} label={b.label}
-              count={stats?.drivers[b.bucket]} active={onDrivers && bucket === b.bucket} onClick={close} />
-          ))}
-          <SideLink to="/admin/drivers/new" icon={UserPlus} label="Register a driver" active={location.pathname === '/admin/drivers/new'} onClick={close} />
+          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Work</p>
+          <SideLink to="/admin/tasks" icon={ListTodo} label={me?.isSuper ? 'Team tasks' : 'My tasks'} count={me?.openTasks || undefined}
+            active={location.pathname === '/admin/tasks'} onClick={close} />
+          {can('alerts') && (
+            <SideLink to="/admin/road-alerts" icon={TriangleAlert} label="Road alerts" count={stats?.roadAlerts?.live}
+              active={location.pathname === '/admin/road-alerts'} onClick={close} />
+          )}
         </div>
-        <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Fleet owners</p>
-          <SideLink to="/admin/fleet-owners" icon={Building2} label="All fleet owners" count={stats?.fleet.total}
-            active={location.pathname.startsWith('/admin/fleet-owners') && !location.search.includes('pending')} onClick={close} />
-          <SideLink to="/admin/fleet-owners?status=pending" icon={FileClock} label="Waiting approval" count={stats?.fleet.pending}
-            active={location.pathname === '/admin/fleet-owners' && location.search.includes('pending')} onClick={close} />
-        </div>
-        <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Subscriptions</p>
-          <SideLink to="/admin/payments?tab=cash" icon={IndianRupee} label="Payments" count={stats?.payments.pendingCash}
-            active={location.pathname === '/admin/payments'} onClick={close} />
-          <p className="px-3 pt-1 text-[12px] text-slate-500">{stats ? `${stats.fleet.subscribers} active · ${stats.work.openJobs} open jobs · ${stats.work.activeTrips} trips running` : ''}</p>
-        </div>
-        <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Tools</p>
-          <SideLink to="/admin/duplicates" icon={PhoneCall} label="Duplicate numbers" count={stats?.duplicates || undefined}
-            active={location.pathname === '/admin/duplicates'} onClick={close} />
-          <SideLink to="/admin/audit" icon={History} label="Audit log" active={location.pathname === '/admin/audit'} onClick={close} />
-        </div>
+        {can('drivers') && (
+          <div className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Drivers</p>
+            {DRIVER_BUCKETS.map((b) => (
+              <SideLink key={b.bucket} to={`/admin/drivers?bucket=${b.bucket}`} icon={b.icon} label={b.label}
+                count={stats?.drivers[b.bucket]} active={onDrivers && bucket === b.bucket} onClick={close} />
+            ))}
+            <SideLink to="/admin/drivers/new" icon={UserPlus} label="Register a driver" active={location.pathname === '/admin/drivers/new'} onClick={close} />
+          </div>
+        )}
+        {can('fleet') && (
+          <div className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Fleet owners</p>
+            <SideLink to="/admin/fleet-owners" icon={Building2} label="All fleet owners" count={stats?.fleet.total}
+              active={location.pathname.startsWith('/admin/fleet-owners') && !location.search.includes('pending')} onClick={close} />
+            <SideLink to="/admin/fleet-owners?status=pending" icon={FileClock} label="Waiting approval" count={stats?.fleet.pending}
+              active={location.pathname === '/admin/fleet-owners' && location.search.includes('pending')} onClick={close} />
+          </div>
+        )}
+        {can('payments') && (
+          <div className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Subscriptions</p>
+            <SideLink to="/admin/payments?tab=cash" icon={IndianRupee} label="Payments" count={stats?.payments.pendingCash}
+              active={location.pathname === '/admin/payments'} onClick={close} />
+            <p className="px-3 pt-1 text-[12px] text-slate-500">{stats ? `${stats.fleet.subscribers} active · ${stats.work.openJobs} open jobs · ${stats.work.activeTrips} trips running` : ''}</p>
+          </div>
+        )}
+        {can('super') && (
+          <div className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Team</p>
+            <SideLink to="/admin/affiliates" icon={Handshake} label="Affiliates" count={stats?.team?.affiliates}
+              active={location.pathname.startsWith('/admin/affiliates')} onClick={close} />
+            <SideLink to="/admin/employees" icon={UserCog} label="Employees" count={stats?.team?.employees}
+              active={location.pathname === '/admin/employees'} onClick={close} />
+          </div>
+        )}
+        {(can('drivers') || can('super')) && (
+          <div className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Tools</p>
+            {can('drivers') && (
+              <SideLink to="/admin/duplicates" icon={PhoneCall} label="Duplicate numbers" count={stats?.duplicates || undefined}
+                active={location.pathname === '/admin/duplicates'} onClick={close} />
+            )}
+            {can('super') && <SideLink to="/admin/audit" icon={History} label="Audit log" active={location.pathname === '/admin/audit'} onClick={close} />}
+          </div>
+        )}
       </nav>
 
       <button onClick={logout} className="m-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium text-red-300 hover:bg-white/5">
@@ -118,7 +173,7 @@ export const AdminLayout = () => {
           <span className="font-display font-bold text-brand-navy">RAJ<span className="text-brand-orange">WORTHMAN</span> <span className="font-sans text-[13px] font-medium text-slate-400">Admin</span></span>
         </header>
         <main className="mx-auto max-w-6xl p-4 sm:p-6">
-          <Outlet />
+          {allowed ? <Outlet /> : <Navigate to="/admin/tasks" replace />}
         </main>
       </div>
     </div>

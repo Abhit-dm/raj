@@ -14,6 +14,7 @@ const subs = new SubscriptionController();
 
 router.use(authenticate, requireRole(...FLEET_ROLES));
 router.get('/me', ctrl.getMe);
+router.get('/journey', ctrl.journey);
 router.put('/me', ctrl.updateMe);
 router.put('/me/location', ctrl.updateLocation);
 router.post('/me/submit', ctrl.submit);

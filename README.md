@@ -264,11 +264,13 @@ Every in-app notification is then also sent as a push on the `rajworthman_alerts
 | `/` | Public website (the Android app opens straight to the app instead) |
 | `/login` | Mobile number + OTP login |
 | `/signup/:step` | Sign-up: role → language → permissions → phone/OTP → details → (drivers) work type |
-| `/driver` | Driver home: status, online switch, remaining-steps checklist |
+| `/driver` | Driver home: online switch, trip, quick actions, road alerts on the route, places, remaining steps |
 | `/driver/task/:task` | address · licence · experience · emergency · vehicle |
 | `/driver/documents` | Upload / re-upload documents (camera, gallery, files) |
-| `/driver/alerts`, `/driver/profile` | Notifications, profile + language |
-| `/fleet` | Fleet owner home: fleet list, send for verification |
+| `/driver/alerts?tab=road\|notifications[&view=places\|mine]` | Road alerts (route, places, own posts) and notifications |
+| `/driver/profile` | Profile + language |
+| `/fleet` | Fleet owner home: running trips, find drivers, quick actions, waiting requests, journey, fleet |
+| `/fleet/journey` | Level, totals and milestones |
 | `/fleet/vehicles/new` | Add a vehicle with photos |
 | `/fleet/drivers` | Drivers nearby on an OpenStreetMap map |
 | `/fleet/drivers/:id[/book]` | Driver profile, booking request |
@@ -282,6 +284,13 @@ Every in-app notification is then also sent as a push on the `rajworthman_alerts
 | `/admin/drivers/new` | Admin registers a driver |
 | `/admin/drivers/:id` | Driver detail, per-document accept / re-upload, accept / reject driver |
 | `/admin/fleet-owners[/:id]` | Fleet owners and their vehicles |
+| `/admin/tasks` | Team tasks (super admin) / my tasks (employee) |
+| `/admin/employees` | Employee logins and their sections (super admin) |
+| `/admin/affiliates[/:id]` | Affiliates, invite links, downline (super admin) |
+| `/admin/road-alerts` | Moderate road alerts and places |
+| `/join?ref=CODE` | Referral link: saves the code and opens sign-up |
+| `/partner/join/:token` | Affiliate invite link from the super admin |
+| `/partner`, `/partner/downline`, `/partner/profile` | Partner (affiliate) app |
 
 ---
 
@@ -291,7 +300,10 @@ Every in-app notification is then also sent as a push on the `rajworthman_alerts
 ```
 POST /api/auth/otp/send       # { phone } → { isRegistered, testMode }
 POST /api/auth/otp/verify     # { phone, otp } → session, or { isNewUser, signupToken }
-POST /api/auth/signup         # { signupToken, role, language, firstName, lastName, dateOfBirth, registrationType?, vehicleTypes? }
+POST /api/auth/signup         # { signupToken, role, language, firstName, lastName, dateOfBirth, registrationType?, vehicleTypes?, referralCode? }
+                              # role AFFILIATE needs { inviteToken, city? }
+GET  /api/auth/referral/:code        # is this referral code valid → { name }
+GET  /api/auth/affiliate-invite/:token  # invite check → { name, phoneHint, expiresAt }
 POST /api/auth/refresh
 POST /api/auth/logout
 GET  /api/auth/me
@@ -324,16 +336,31 @@ PUT  /api/drivers/bookings/:id            # { action: ACCEPT | DECLINE | REPORT 
 POST /api/drivers/bookings/:id/location   # live ping while IN_TRIP (max 1 per 5 s)
 ```
 
+### Road alerts (v0.0.4)
+```
+GET    /api/drivers/road-alerts            # { mode, reason, canPost, alerts, places, mine } along the current route
+POST   /api/drivers/road-alerts            # { kind, photoUrl, latitude, longitude, title?, note? }  409 DUPLICATE → { alertId }
+PUT    /api/drivers/road-alerts/:id/vote   # { up: boolean }
+DELETE /api/drivers/road-alerts/:id        # own post only
+```
+
+### Partner (affiliate app)
+```
+GET /api/partner/me         # code, link, summary, 5 recent sign-ups
+GET /api/partner/downline   # everyone who signed up with the code
+```
+
 ### Fleet owner
 ```
 GET  /api/fleet/me · PUT /api/fleet/me · PUT /api/fleet/me/location
+GET  /api/fleet/journey                   # level, totals, milestones
 POST /api/fleet/vehicles · DELETE /api/fleet/vehicles/:id
 POST /api/fleet/me/submit
 GET  /api/fleet/drivers/nearby?lat=&lng=&radiusKm=&vehicleType=&routeType=
 GET  /api/fleet/drivers/:id
 GET  /api/fleet/jobs · POST /api/fleet/jobs (402 without subscription) · PUT /api/fleet/jobs/:id/status
 GET  /api/fleet/jobs/:id/applicants · PUT /api/fleet/applications/:appId   # { decision: ACCEPT | REJECT }
-GET  /api/fleet/bookings · POST /api/fleet/bookings (402 without subscription) · GET /api/fleet/bookings/:id
+GET  /api/fleet/bookings · POST /api/fleet/bookings (402 without subscription; optional dropLat/dropLng) · GET /api/fleet/bookings/:id
 PUT  /api/fleet/bookings/:id              # { action: CANCEL | APPROVE_HANDOVER | RELEASE }
 POST /api/fleet/bookings/:id/rating       # { stars 1-5, comment }
 GET  /api/fleet/subscription · POST /api/fleet/subscription/checkout   # { method: CASH | PHONEPE }
@@ -353,7 +380,8 @@ POST /api/push/token · DELETE /api/push/token   # { token, platform } device re
 
 Uploaded files (`/uploads/...`) need a signed link. API responses sign them automatically (valid at least 24 hours); unsigned links return 403.
 
-### Admin (requires admin JWT)
+### Admin (super admin or employee JWT)
+Employees only reach the sections ticked for them (`drivers`, `fleet`, `payments`, `alerts`); otherwise 403 `code: NO_SECTION`. Super-admin-only routes return 403 `code: SUPER_ONLY`.
 ```
 POST /api/admin/seed                     # One-time admin account creation
 POST /api/admin/login
@@ -374,6 +402,12 @@ PUT  /api/admin/accounts/:userId/active  # { active, reason }  deactivate / reac
 GET  /api/admin/duplicates · POST /api/admin/duplicates/resolve   # { mobileNumber, keepDriverId }
 GET  /api/admin/export/:kind             # drivers | fleet-owners | payments  (CSV, opens in Excel)
 GET  /api/admin/audit?entity=&action=&entityId=&page=
+GET  /api/admin/me                       # who is signed in, sections, open tasks
+GET  /api/admin/tasks?status=&assignedTo=&mine=1 · POST /api/admin/tasks (super) · PUT /api/admin/tasks/:id
+GET  /api/admin/employees · POST /api/admin/employees · PUT /api/admin/employees/:id   # super admin
+GET  /api/admin/affiliates · GET /api/admin/affiliates/:id · PUT /api/admin/affiliates/:id/active   # super admin
+GET  /api/admin/affiliates/invites · POST /api/admin/affiliates/invites · DELETE /api/admin/affiliates/invites/:id
+GET  /api/admin/road-alerts?status=live|places|hidden|expired&kind=&page= · PUT /api/admin/road-alerts/:id   # { hidden, reason }
 ```
 Admin login locks for 15 minutes after 5 wrong passwords. OTP: one send per 30 s, 5 per hour per phone; 5 wrong codes lock that phone for 15 minutes.
 

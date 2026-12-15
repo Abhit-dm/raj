@@ -26,7 +26,7 @@ export const JobCard = ({ job, onClick, right }: { job: Job; onClick?: () => voi
   const t = useT();
   const Icon = VEHICLE_TYPES.find((v) => v.code === job.vehicleType)?.icon ?? BriefcaseBusiness;
   return (
-    <div onClick={onClick} className={cn('rounded-3xl bg-white p-4 shadow-card', onClick && 'pressable cursor-pointer')}>
+    <div onClick={onClick} className={cn('rounded-3xl glass glass-edge p-4 shadow-card', onClick && 'pressable cursor-pointer')}>
       <div className="flex items-start gap-3">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-orange/10 text-brand-orange"><Icon className="h-6 w-6" /></span>
         <div className="min-w-0 flex-1">
@@ -112,7 +112,7 @@ export const DriverJobs = () => {
             {ROUTE_TYPES.map(({ code, key }) => <Chip key={code} selected={routeType === code} onClick={() => setRouteType(routeType === code ? '' : code)}>{t(key)}</Chip>)}
           </div>
           <div className="flex gap-2 overflow-x-auto px-4 pb-3 no-scrollbar">
-            {VEHICLE_TYPES.map(({ code, key }) => <Chip key={code} selected={vehicleType === code} onClick={() => setVehicleType(vehicleType === code ? '' : code)}>{t(key)}</Chip>)}
+            {VEHICLE_TYPES.map(({ code, key, emoji }) => <Chip key={code} selected={vehicleType === code} onClick={() => setVehicleType(vehicleType === code ? '' : code)} icon={<span className="text-[17px] leading-none" aria-hidden>{emoji}</span>}>{t(key)}</Chip>)}
           </div>
           <div className="space-y-3 px-4">
             {jobs.isLoading ? <Spinner /> : !jobs.data?.length ? (
@@ -120,7 +120,7 @@ export const DriverJobs = () => {
             ) : jobs.data.map((job) => (
               <div key={job.id}>
                 <JobCard job={job} />
-                <div className="-mt-3 rounded-b-3xl bg-white px-4 pb-4 pt-1 shadow-card">
+                <div className="-mt-3 rounded-b-3xl glass px-4 pb-4 pt-1 shadow-card">
                   {job.myApplication && job.myApplication !== 'WITHDRAWN' ? (
                     <div className="flex items-center justify-between">
                       <StatusPill status={job.myApplication === 'ACCEPTED' ? 'APPROVED' : job.myApplication === 'REJECTED' ? 'REJECTED' : 'SUBMITTED'} label={t(`app_status_${job.myApplication}` as TranslationKey)} />

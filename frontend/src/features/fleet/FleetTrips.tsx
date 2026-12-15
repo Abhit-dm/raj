@@ -16,7 +16,7 @@ import { BookingStatusPill, ENGAGED, TripFacts, TripTimeline, type BookingStatus
 import { CallButton, Stars } from './FleetBooking';
 import { PaywallSheet } from './SubscriptionPage';
 
-type OwnerBooking = Omit<DriverBooking, 'owner'> & {
+export type OwnerBooking = Omit<DriverBooking, 'owner'> & {
   driver: { id: string; name: string; photoUrl?: string | null; ratingAvg: number; ratingCount: number; experienceYears: number | null; vehicleTypes: string[]; verified: boolean; phone: string };
   subscribed: boolean;
   reportLat?: number | null; reportLng?: number | null;
@@ -49,7 +49,7 @@ export const FleetTrips = () => {
                 <p className="mb-2 px-1 text-[13px] font-bold uppercase tracking-wide text-slate-400">{label[g]}</p>
                 <div className="space-y-2.5">
                   {items.map((b) => (
-                    <button key={b.id} onClick={() => navigate(`/fleet/trips/${b.id}`)} className={cn('pressable flex w-full items-center gap-3 rounded-3xl bg-white p-4 text-left shadow-card', b.status === 'REPORTED' && 'ring-2 ring-brand-orange')}>
+                    <button key={b.id} onClick={() => navigate(`/fleet/trips/${b.id}`)} className={cn('pressable flex w-full items-center gap-3 rounded-3xl glass glass-edge p-4 text-left shadow-card', b.status === 'REPORTED' && 'ring-2 ring-brand-orange')}>
                       {b.driver.photoUrl ? <img src={fileUrl(b.driver.photoUrl)} alt="" className="h-11 w-11 shrink-0 rounded-2xl object-cover" />
                         : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-navy font-bold text-white">{b.driver.name.charAt(0)}</span>}
                       <span className="min-w-0 flex-1">
@@ -158,7 +158,7 @@ export const FleetTripDetail = () => {
     <>
       <TopBar title={b.driver.name} right={<BookingStatusPill status={b.status} />} />
       <div className="space-y-4 px-4 pb-8">
-        <div className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-card">
+        <div className="flex items-center gap-3 rounded-3xl glass glass-edge p-4 shadow-card">
           {b.driver.photoUrl ? <img src={fileUrl(b.driver.photoUrl)} alt="" className="h-14 w-14 rounded-2xl object-cover" />
             : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-navy text-[20px] font-bold text-white">{b.driver.name.charAt(0)}</span>}
           <div className="min-w-0 flex-1">
@@ -182,7 +182,7 @@ export const FleetTripDetail = () => {
         )}
 
         {b.status === 'REPORTED' && (
-          <div className="overflow-hidden rounded-3xl bg-white shadow-card ring-2 ring-brand-orange">
+          <div className="overflow-hidden rounded-3xl glass glass-edge shadow-card ring-2 ring-brand-orange">
             {b.reportPhotoUrl && <img src={fileUrl(b.reportPhotoUrl)} alt="" className="h-52 w-full object-cover" />}
             <div className="p-4">
               <p className="text-[15px] font-bold text-brand-navy">{t('driver_reported')}</p>
@@ -193,14 +193,14 @@ export const FleetTripDetail = () => {
         )}
         {b.status !== 'REPORTED' && b.reportPhotoUrl && <img src={fileUrl(b.reportPhotoUrl)} alt="" className="h-40 w-full rounded-3xl object-cover shadow-card" />}
 
-        <div className="rounded-3xl bg-white p-4 shadow-card"><TripFacts b={b} /></div>
-        {(ENGAGED.includes(b.status) || b.status === 'COMPLETED') && <div className="rounded-3xl bg-white p-4 shadow-card"><TripTimeline b={b} /></div>}
+        <div className="rounded-3xl glass glass-edge p-4 shadow-card"><TripFacts b={b} /></div>
+        {(ENGAGED.includes(b.status) || b.status === 'COMPLETED') && <div className="rounded-3xl glass glass-edge p-4 shadow-card"><TripTimeline b={b} /></div>}
 
         {b.status === 'COMPLETED' && b.startedAt && !b.rating && (
           <Btn onClick={() => setRateOpen(true)}><Star className="h-5 w-5" /> {t('rate_driver')}</Btn>
         )}
         {b.rating && (
-          <div className="rounded-3xl bg-white p-4 shadow-card">
+          <div className="rounded-3xl glass glass-edge p-4 shadow-card">
             <p className="text-[22px] text-amber-400">{'★'.repeat(b.rating.stars)}<span className="text-slate-200">{'★'.repeat(5 - b.rating.stars)}</span></p>
             {b.rating.comment && <p className="mt-1 text-[14px] text-slate-600">“{b.rating.comment}”</p>}
           </div>

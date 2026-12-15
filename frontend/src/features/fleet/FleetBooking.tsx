@@ -12,6 +12,7 @@ import { ROUTE_TYPES, routeKey, vehicleKey } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
 import { PaywallSheet, useSubscription } from './SubscriptionPage';
 import { useFleet } from './FleetHome';
+import { PinPicker, type Pin } from '../../components/app/PinPicker';
 
 export type DriverCard = {
   id: string; name: string; photoUrl?: string | null; vehicleTypes: string[]; preferredRoutes: string[]; currentRoute?: string | null;
@@ -62,7 +63,7 @@ export const FleetDriverProfile = () => {
     <>
       <TopBar />
       <div className="space-y-4 px-4 pb-4">
-        <div className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-card">
+        <div className="flex items-center gap-4 rounded-3xl glass glass-edge p-4 shadow-card">
           {d.photoUrl ? <img src={fileUrl(d.photoUrl)} alt="" className="h-20 w-20 rounded-3xl object-cover" />
             : <span className="grid h-20 w-20 place-items-center rounded-3xl bg-brand-navy text-[30px] font-bold text-white">{d.name.charAt(0)}</span>}
           <div className="min-w-0 flex-1">
@@ -143,6 +144,7 @@ export const FleetBookDriver = () => {
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
+  const [dropPin, setDropPin] = useState<Pin | null>(null);
 
   const errors = {
     routeType: !form.routeType ? t('required') : '',
@@ -157,7 +159,7 @@ export const FleetBookDriver = () => {
     if (Object.values(errors).some(Boolean)) return;
     setBusy(true);
     try {
-      const res = await fleetService.book({ driverId: id, ...form, vehicleId: form.vehicleId || undefined, dropLocation: form.dropLocation || undefined, notes: form.notes || undefined });
+      const res = await fleetService.book({ driverId: id, ...form, vehicleId: form.vehicleId || undefined, dropLocation: form.dropLocation || undefined, notes: form.notes || undefined, ...(dropPin && form.routeType !== 'LOCAL' ? { dropLat: dropPin.lat, dropLng: dropPin.lng } : {}) });
       qc.invalidateQueries({ queryKey: ['fleet-trips'] });
       toast.success(t('request_sent'));
       navigate(`/fleet/trips/${res.data.data.id}`, { replace: true });
@@ -181,6 +183,7 @@ export const FleetBookDriver = () => {
         </div>
         <Field label={t('pickup')} value={form.pickupLocation} onChange={(e) => set('pickupLocation', e.target.value)} error={touched ? errors.pickupLocation : ''} />
         <Field label={t('drop')} value={form.dropLocation} onChange={(e) => set('dropLocation', e.target.value)} error={touched ? errors.dropLocation : ''} />
+        {form.routeType && form.routeType !== 'LOCAL' && <PinPicker value={dropPin} onChange={setDropPin} label={t('drop_pin')} hint={t('drop_pin_hint')} />}
         <Field label={t('start_date')} type="date" min={new Date().toISOString().slice(0, 10)} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={touched ? errors.startDate : ''} />
         {fleet && fleet.vehicles.length > 0 && (
           <SelectField label={t('choose_vehicle')} value={form.vehicleId} onChange={(v) => set('vehicleId', v)}

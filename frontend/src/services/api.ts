@@ -70,6 +70,33 @@ export const authService = {
   logout: () => api.post('/auth/logout', { refreshToken: localStorage.getItem('refreshToken') }),
   me: () => api.get('/auth/me'),
   setLanguage: (language: string) => api.put('/auth/me/language', { language }),
+  checkReferral: (code: string) => api.get(`/auth/referral/${encodeURIComponent(code)}`),
+  checkInvite: (token: string) => api.get(`/auth/affiliate-invite/${encodeURIComponent(token)}`),
+};
+
+/* v0.0.4 road alerts (drivers) */
+export type RoadAlertKind = 'RTO_CHECK' | 'TRAFFIC_JAM' | 'ACCIDENT' | 'ROAD_WORK' | 'ROAD_CLOSED' | 'DHABA' | 'SAFE_PARKING' | 'REST_STOP' | 'MECHANIC';
+export type RoadAlert = {
+  id: string; kind: RoadAlertKind; label: string; isPlace: boolean; title: string | null; note: string | null; photoUrl: string;
+  lat: number; lng: number; createdAt: string; expiresAt: string | null; upCount: number; downCount: number;
+  postedBy: string; mine: boolean; myVote: boolean | null; distanceKm: number | null; hidden: boolean;
+};
+export type RoadFeed = {
+  mode: 'ROUTE' | 'HEADING' | 'AROUND' | 'NONE'; reason: 'NO_TRIP' | 'NO_LOCATION' | null;
+  from: { lat: number; lng: number } | null; to: { lat: number; lng: number } | null;
+  canPost: boolean; alerts: RoadAlert[]; places: RoadAlert[]; mine: RoadAlert[];
+};
+export const roadAlertService = {
+  feed: () => api.get('/drivers/road-alerts'),
+  create: (data: { kind: RoadAlertKind; lat: number; lng: number; photoUrl: string; title?: string; note?: string }) => api.post('/drivers/road-alerts', data),
+  vote: (id: string, up: boolean) => api.put(`/drivers/road-alerts/${id}/vote`, { up }),
+  remove: (id: string) => api.delete(`/drivers/road-alerts/${id}`),
+};
+
+/* v0.0.4 affiliate (partner) app */
+export const partnerService = {
+  me: () => api.get('/partner/me'),
+  downline: () => api.get('/partner/downline'),
 };
 
 export const driverService = {
@@ -136,6 +163,7 @@ export const fleetService = {
   orderStatus: (orderId: string) => api.get(`/fleet/subscription/orders/${orderId}`),
   updateBilling: (data: { companyName?: string; gstin?: string; billingAddress?: string; city?: string; state?: string }) => api.put('/fleet/subscription/billing', data),
   invoiceLink: (paymentId: string) => api.get(`/fleet/subscription/payments/${paymentId}/invoice`),
+  journey: () => api.get('/fleet/journey'),
 };
 
 /* 402 from the API means the action needs the fleet subscription */

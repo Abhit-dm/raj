@@ -191,7 +191,7 @@ export const SubscriptionPage = () => {
         </Card>
 
         {data.payments.length > 0 && (
-          <section className="overflow-hidden rounded-3xl bg-white shadow-card">
+          <section className="overflow-hidden rounded-3xl glass glass-edge shadow-card">
             <p className="px-4 pb-2 pt-4 text-[16px] font-bold text-brand-navy">{t('payment_history')}</p>
             <div className="divide-y divide-slate-100">
               {data.payments.map((p) => (

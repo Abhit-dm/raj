@@ -53,7 +53,7 @@ export const normalizeFileUrl = (url: string) =>
     : url;
 
 /* In-app alert, also sent to the user's phones as a push notification when Firebase is set up */
-export const notify = async (to: { driverId?: string; fleetOwnerId?: string }, title: string, message: string, type: 'JOB' | 'BOOKING' | 'PAYMENT' | 'APPROVAL' | 'REJECTION' | 'DOCUMENT' | 'REGISTRATION' | 'SYSTEM', link?: string) => {
+export const notify = async (to: { driverId?: string; fleetOwnerId?: string }, title: string, message: string, type: 'JOB' | 'BOOKING' | 'PAYMENT' | 'APPROVAL' | 'REJECTION' | 'DOCUMENT' | 'REGISTRATION' | 'SYSTEM' | 'ROAD_ALERT', link?: string) => {
   try {
     await prisma.notification.create({ data: { ...to, title, message, type, link } });
     if (!pushConfigured()) return;

@@ -9,6 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { cn } from '../../lib/utils';
 import { AdminStatus, adminBtn, adminInput, vehicleLabel } from './AdminPages';
 import { AccountActiveButton, DeactivatedBadge, EditDriverButton } from './AdminTools';
+import { SuperOnly } from './AdminLayout';
 
 const DOC_LABEL: Record<string, string> = {
   PROFILE_PHOTO: 'Profile photo', AADHAAR_CARD: 'Aadhaar card', DRIVING_LICENCE_FRONT: 'Driving licence (front)',
@@ -94,7 +95,7 @@ export const AdminDriverDetail = () => {
           <div className="mt-3 flex flex-wrap gap-2">
             <EditDriverButton driver={dr} onDone={refresh} />
             <AccountActiveButton userId={dr.user.id} isActive={dr.user.isActive} onDone={refresh} />
-            <Link to={`/admin/audit?entityId=${dr.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link>
+            <SuperOnly><Link to={`/admin/audit?entityId=${dr.id}`} className={cn(adminBtn, 'bg-white/10 text-white hover:bg-white/20')}><History className="h-4 w-4" /> History</Link></SuperOnly>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -62,13 +62,16 @@ export const planExpiries = async (now = new Date()) => {
 };
 
 /* Old data that is no longer needed */
+export const ROAD_ALERTS_KEEP_DAYS = 30;
 export const cleanup = async (now = new Date()) => {
-  const [points, otp, tokens] = await Promise.all([
+  const [points, otp, tokens, alerts] = await Promise.all([
     prisma.tripLocation.deleteMany({ where: { recordedAt: { lt: new Date(now.getTime() - TRIP_POINTS_KEEP_DAYS * 864e5) }, booking: { status: { not: 'IN_TRIP' } } } }),
     prisma.otpEvent.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 2 * 864e5) } } }),
     prisma.refreshToken.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { isRevoked: true, createdAt: { lt: new Date(now.getTime() - 7 * 864e5) } }] } }),
+    // Road alerts (not places) are kept 30 days after they end, for the admin's review, then removed
+    prisma.roadAlert.deleteMany({ where: { isPlace: false, expiresAt: { lt: new Date(now.getTime() - ROAD_ALERTS_KEEP_DAYS * 864e5) } } }),
   ]);
-  return { tripPoints: points.count, otpEvents: otp.count, refreshTokens: tokens.count };
+  return { tripPoints: points.count, otpEvents: otp.count, refreshTokens: tokens.count, roadAlerts: alerts.count };
 };
 
 let running = false;

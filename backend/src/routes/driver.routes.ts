@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { DriverController } from '../controllers/driver.controller';
 import { JobController } from '../controllers/job.controller';
 import { BookingController } from '../controllers/booking.controller';
+import { RoadAlertController } from '../controllers/roadAlert.controller';
 import { authenticate, requireRole } from '../middlewares/auth.middleware';
 import { DRIVER_ROLES } from '../lib/access';
 
@@ -31,5 +32,12 @@ router.get('/bookings', bookings.driverList);
 router.get('/bookings/:id', bookings.driverGet);
 router.put('/bookings/:id', bookings.driverAction);
 router.post('/bookings/:id/location', bookings.ping);
+
+// v0.0.4 road alerts
+const alerts = new RoadAlertController();
+router.get('/road-alerts', alerts.feed);
+router.post('/road-alerts', alerts.create);
+router.put('/road-alerts/:id/vote', alerts.vote);
+router.delete('/road-alerts/:id', alerts.remove);
 
 export default router;

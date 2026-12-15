@@ -33,6 +33,7 @@ export const adminBtn = 'inline-flex h-11 items-center justify-center gap-2 roun
 /* ── Login ── */
 export const AdminLoginPage = () => {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -46,7 +47,11 @@ export const AdminLoginPage = () => {
       const res = await adminService.login(email, password);
       localStorage.setItem('adminToken', res.data.data.accessToken);
       localStorage.setItem('adminRefreshToken', res.data.data.refreshToken);
-      navigate('/admin/drivers?bucket=completed');
+      localStorage.setItem('adminRole', res.data.data.user.role);
+      // A different person may have signed in on this browser: forget the previous access
+      qc.removeQueries({ queryKey: ['admin-me'] });
+      qc.removeQueries({ queryKey: ['admin-stats'] });
+      navigate(res.data.data.user.role === 'EMPLOYEE' ? '/admin/tasks' : '/admin/drivers?bucket=completed');
     } catch (err) {
       const r = (err as { response?: { status?: number; data?: { attemptsLeft?: number } } })?.response;
       if (r?.status === 401) {

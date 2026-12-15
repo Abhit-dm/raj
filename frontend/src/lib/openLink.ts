@@ -20,3 +20,9 @@ export const openFetchedLink = async (getUrl: () => Promise<string>, opts: { dow
     throw e;
   }
 };
+
+/* An ordinary outside link (WhatsApp share, maps): the phone's browser or app in the APK, a new tab on the web */
+export const openLink = async (url: string) => {
+  if (Capacitor.isNativePlatform()) { await Browser.open({ url }); return; }
+  window.open(url, '_blank', 'noopener');
+};

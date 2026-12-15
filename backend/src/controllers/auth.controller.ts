@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { config } from '../config';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { adultFrom, isAdult, ROUTE_TYPES } from '../lib/access';
+import { checkInvite, findReferrer, newAffiliateCode, normalizeCode } from '../lib/affiliate';
 
 /* Indian mobile number: 10 digits starting 6-9 */
 const PHONE_RE = /^[6-9]\d{9}$/;
@@ -36,7 +37,7 @@ const tooMany = (res: Response, seconds: number, error: string) => {
 
 type UserWithProfiles = NonNullable<Awaited<ReturnType<typeof findUserWithProfiles>>>;
 const findUserWithProfiles = (where: { id: string } | { phone: string }) =>
-  prisma.user.findUnique({ where, include: { driver: true, fleetOwner: true } });
+  prisma.user.findUnique({ where, include: { driver: true, fleetOwner: true, affiliate: true } });
 
 const publicUser = (user: UserWithProfiles) => ({
   id: user.id,
@@ -65,8 +66,13 @@ const fleetSummary = (user: UserWithProfiles) => {
   };
 };
 
+const affiliateSummary = (user: UserWithProfiles) => {
+  const a = user.affiliate;
+  return a ? { id: a.id, fullName: a.fullName, code: a.code, verificationStatus: a.isActive ? 'APPROVED' : 'REJECTED' } : null;
+};
+
 /* `profile` is the main profile (driver first); a "driver with fleet" account also gets `fleetProfile` */
-const publicProfile = (user: UserWithProfiles) => driverSummary(user) ?? fleetSummary(user);
+const publicProfile = (user: UserWithProfiles) => driverSummary(user) ?? fleetSummary(user) ?? affiliateSummary(user);
 
 const issueSession = async (user: UserWithProfiles) => {
   const accessToken = generateAccessToken({ userId: user.id, email: user.email ?? '', role: user.role });
@@ -143,7 +149,7 @@ export class AuthController {
 
       const user = await findUserWithProfiles({ phone });
       if (user) {
-        if (!user.isActive || user.role === 'ADMIN') { res.status(403).json({ success: false, error: 'This account cannot sign in here' }); return; }
+        if (!user.isActive || user.role === 'ADMIN' || user.role === 'EMPLOYEE') { res.status(403).json({ success: false, error: 'This account cannot sign in here' }); return; }
         res.json({ success: true, data: { isNewUser: false, ...(await issueSession(user)) } });
         return;
       }
@@ -160,7 +166,7 @@ export class AuthController {
       const phone = readSignupToken(req.body?.signupToken);
       if (!phone) { res.status(401).json({ success: false, error: 'Your verification expired. Please verify your number again.' }); return; }
 
-      const role = ['DRIVER', 'FLEET_OWNER', 'DRIVER_FLEET'].includes(req.body?.role) ? (req.body.role as 'DRIVER' | 'FLEET_OWNER' | 'DRIVER_FLEET') : null;
+      const role = ['DRIVER', 'FLEET_OWNER', 'DRIVER_FLEET', 'AFFILIATE'].includes(req.body?.role) ? (req.body.role as 'DRIVER' | 'FLEET_OWNER' | 'DRIVER_FLEET' | 'AFFILIATE') : null;
       const firstName = cleanName(req.body?.firstName);
       const lastName = cleanName(req.body?.lastName);
       const dobResult = parseDob(req.body?.dateOfBirth);
@@ -187,9 +193,35 @@ export class AuthController {
         : [];
       if (isDriver && vehicleTypes.length === 0) { res.status(400).json({ success: false, error: 'Select at least one vehicle you can drive' }); return; }
 
+      // Affiliates can only join through a link the super admin shared
+      if (role === 'AFFILIATE') {
+        const inv = await checkInvite(req.body?.inviteToken, phone);
+        if (!inv.ok) { res.status(403).json({ success: false, error: inv.error, code: 'INVITE' }); return; }
+        const city = typeof req.body?.city === 'string' ? req.body.city.trim().slice(0, 60) || null : null;
+        const code = await newAffiliateCode();
+        const created = await prisma.$transaction(async (tx) => {
+          // Claim the invite first so two sign-ups can't share one link
+          const claimed = await tx.affiliateInvite.updateMany({ where: { id: inv.invite.id, usedAt: null }, data: { usedAt: new Date() } });
+          if (claimed.count !== 1) throw Object.assign(new Error('invite used'), { code: 'INVITE_USED' });
+          const u = await tx.user.create({
+            data: { phone, role, language, permissions, affiliate: { create: { code, fullName: `${firstName} ${lastName}`, city } } },
+            include: { driver: true, fleetOwner: true, affiliate: true },
+          });
+          await tx.affiliateInvite.update({ where: { id: inv.invite.id }, data: { affiliateId: u.affiliate!.id } });
+          return u;
+        });
+        res.status(201).json({ success: true, data: await issueSession(created) });
+        return;
+      }
+
+      // Optional referral code from an affiliate
+      const referralCode = normalizeCode(req.body?.referralCode);
+      const referrer = referralCode ? await findReferrer(referralCode) : null;
+      if (referralCode && !referrer) { res.status(400).json({ success: false, error: 'This referral code is not valid. Check it or leave it empty.', code: 'REFERRAL' }); return; }
+
       const created = await prisma.user.create({
         data: {
-          phone, role, language, permissions,
+          phone, role, language, permissions, referredById: referrer?.id ?? null,
           ...(isDriver ? {
             driver: {
               create: {
@@ -201,7 +233,7 @@ export class AuthController {
           } : {}),
           ...(isFleet ? { fleetOwner: { create: { firstName, lastName, dateOfBirth: dob, mobileNumber: phone } } } : {}),
         },
-        include: { driver: true, fleetOwner: true },
+        include: { driver: true, fleetOwner: true, affiliate: true },
       });
       if (created.driver) {
         await prisma.notification.create({
@@ -216,10 +248,26 @@ export class AuthController {
 
       res.status(201).json({ success: true, data: await issueSession(created) });
     } catch (e) {
+      if ((e as { code?: string })?.code === 'INVITE_USED') { res.status(403).json({ success: false, error: 'This invite link has already been used', code: 'INVITE' }); return; }
       if ((e as { code?: string })?.code === 'P2002') { res.status(409).json({ success: false, error: 'This number is already registered. Please log in.' }); return; }
       console.error(e);
       res.status(500).json({ success: false, error: 'Sign-up failed' });
     }
+  };
+
+  /* Sign-up screen: who a referral code belongs to */
+  checkReferral = async (req: Request, res: Response): Promise<void> => {
+    const ref = await findReferrer(normalizeCode(req.params.code));
+    if (!ref) { res.status(404).json({ success: false, error: 'This referral code is not valid' }); return; }
+    res.json({ success: true, data: { code: ref.code, name: ref.fullName } });
+  };
+
+  /* Affiliate join page: is this invite link usable? */
+  checkInvite = async (req: Request, res: Response): Promise<void> => {
+    const inv = await checkInvite(req.params.token);
+    if (!inv.ok) { res.status(404).json({ success: false, error: inv.error }); return; }
+    const p = inv.invite.phone;
+    res.json({ success: true, data: { name: inv.invite.name, phoneHint: p ? `******${p.slice(-4)}` : null, expiresAt: inv.invite.expiresAt } });
   };
 
   /* Email + password login, kept for accounts created before phone sign-in (sprint 1). */
@@ -227,8 +275,8 @@ export class AuthController {
     try {
       const { email, password } = req.body ?? {};
       if (!email || !password) { res.status(400).json({ success: false, error: 'Email and password required' }); return; }
-      const user = await prisma.user.findUnique({ where: { email }, include: { driver: true, fleetOwner: true } });
-      if (!user || !user.isActive || !user.passwordHash || user.role === 'ADMIN') {
+      const user = await prisma.user.findUnique({ where: { email }, include: { driver: true, fleetOwner: true, affiliate: true } });
+      if (!user || !user.isActive || !user.passwordHash || user.role === 'ADMIN' || user.role === 'EMPLOYEE') {
         res.status(401).json({ success: false, error: 'Invalid credentials' }); return;
       }
       if (!(await bcrypt.compare(password, user.passwordHash))) {

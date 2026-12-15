@@ -47,7 +47,7 @@ export class AdminController {
       if (!email || !password) { res.status(400).json({ success: false, error: 'Email and password required' }); return; }
       const user = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } })
         ?? await prisma.user.findUnique({ where: { email: String(email).trim() } });
-      if (!user || user.role !== 'ADMIN' || !user.passwordHash || !user.isActive) {
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'EMPLOYEE') || !user.passwordHash || !user.isActive) {
         res.status(401).json({ success: false, error: 'Invalid credentials' }); return;
       }
       const audit = (action: string, metadata?: Prisma.InputJsonValue) =>
@@ -74,7 +74,7 @@ export class AdminController {
         }
         res.status(401).json({ success: false, error: 'Invalid credentials', attemptsLeft: ADMIN_MAX_FAILS - failed }); return;
       }
-      if (user.failedLogins || user.lockedUntil) await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+      await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
       await audit('ADMIN_LOGIN');
 
       const accessToken = generateAccessToken({ userId: user.id, email: user.email ?? '', role: user.role });
@@ -82,7 +82,7 @@ export class AdminController {
       const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + 7);
       await prisma.refreshToken.create({ data: { token: refreshToken, userId: user.id, expiresAt } });
 
-      res.json({ success: true, data: { accessToken, refreshToken, user: { id: user.id, email: user.email, role: user.role } } });
+      res.json({ success: true, data: { accessToken, refreshToken, user: { id: user.id, email: user.email, role: user.role, name: user.displayName, sections: user.role === 'ADMIN' ? null : user.staffSections } } });
     } catch (e) {
       console.error(e);
       res.status(500).json({ success: false, error: 'Login failed' });
@@ -114,10 +114,18 @@ export class AdminController {
           GROUP BY d."mobileNumber"
           HAVING count(*) > 1 AND (count(*) FILTER (WHERE u."isActive") > 1 OR NOT coalesce(bool_or(u.phone = d."mobileNumber"), false))
         ) x`;
+      const [liveAlerts, places, affiliates, employees] = await Promise.all([
+        prisma.roadAlert.count({ where: { hiddenAt: null, isPlace: false, expiresAt: { gt: now } } }),
+        prisma.roadAlert.count({ where: { hiddenAt: null, isPlace: true } }),
+        prisma.affiliate.count(),
+        prisma.user.count({ where: { role: 'EMPLOYEE', isActive: true } }),
+      ]);
       res.json({
         success: true,
         data: {
           duplicates,
+          roadAlerts: { live: liveAlerts, places },
+          team: { affiliates, employees },
           drivers,
           fleet: { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles, subscribers },
           payments: { pendingCash },

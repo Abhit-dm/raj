@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BadgeCheck, Bell, ChevronRight, Clock3, Crown, MapPin, Plus, Send, Trash2, Truck } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, Bell, ChevronRight, Clock3, Crown, MapPin, Plus, Send, Trash2, Truck, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { ModeSwitch, useUnreadCount } from '../app/AppLayout';
 import { Btn, Card, EmptyState, Sheet, Spinner, StatusPill } from '../../components/app/ui';
@@ -11,7 +11,10 @@ import { useT, type TranslationKey } from '../../i18n';
 import { fleetService, apiError, fileUrl } from '../../services/api';
 import { shareLocationThrottled } from '../../lib/device';
 import { useAuthStore } from '../../store/authStore';
-import { vehicleKey } from '../../config/vehicles';
+import { vehicleEmoji, vehicleKey } from '../../config/vehicles';
+import { BookingStatusPill, ENGAGED } from '../driver/DriverTrips';
+import type { OwnerBooking } from './FleetTrips';
+import { JourneyCard, useJourney } from './FleetJourney';
 import { cn } from '../../lib/utils';
 
 export type FleetVehicle = {
@@ -37,6 +40,10 @@ export const FleetHome = () => {
   const { data: unread = 0 } = useUnreadCount();
   const { data: f, isLoading } = useFleet();
   const [removing, setRemoving] = useState<FleetVehicle | null>(null);
+  // Same queries as the Trips and Jobs tabs, so the data is shared and stays fresh
+  const { data: trips = [] } = useQuery<OwnerBooking[]>({ queryKey: ['fleet-trips'], queryFn: () => fleetService.bookings().then((r) => r.data.data), refetchInterval: 30_000 });
+  const { data: jobs = [] } = useQuery<{ id: string; title: string; pendingApplicants: number }[]>({ queryKey: ['fleet-jobs'], queryFn: () => fleetService.myJobs().then((r) => r.data.data) });
+  const { data: journey } = useJourney();
 
   useEffect(() => {
     shareLocationThrottled((lat, lng) => fleetService.updateLocation(lat, lng)).catch(() => {});
@@ -60,6 +67,10 @@ export const FleetHome = () => {
   if (isLoading || !f) return <Spinner className="flex-1" />;
   const status = f.verificationStatus;
   const canSubmit = f.vehicles.length > 0 && (status === 'PROFILE_INCOMPLETE' || status === 'RESUBMISSION_REQUIRED' || status === 'REJECTED');
+  const active = trips.filter((b) => ENGAGED.includes(b.status));
+  const requests = trips.filter((b) => b.status === 'REQUESTED');
+  const applicants = jobs.reduce((n, j) => n + j.pendingApplicants, 0);
+  const jobWithApplicants = jobs.find((j) => j.pendingApplicants > 0);
 
   return (
     <div className="pb-6">
@@ -76,8 +87,21 @@ export const FleetHome = () => {
       </header>
 
       <div className="relative z-10 -mt-10 space-y-4 px-4">
+        {/* Running trips first: these need the owner's attention most often */}
+        {active.map((b) => (
+          <button key={b.id} onClick={() => navigate(`/fleet/trips/${b.id}`)} className={cn('pressable flex w-full items-center gap-3 rounded-3xl glass-strong glass-edge p-4 text-left shadow-card', b.status === 'REPORTED' && 'ring-2 ring-brand-orange')}>
+            {b.driver.photoUrl ? <img src={fileUrl(b.driver.photoUrl)} alt="" className="h-12 w-12 shrink-0 rounded-2xl object-cover" />
+              : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-navy text-[18px] font-bold text-white">{b.driver.name.charAt(0)}</span>}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15.5px] font-bold text-brand-navy">{b.driver.name}</span>
+              <span className="block truncate text-[13px] text-slate-500">{b.job?.title ?? b.pickupLocation}</span>
+            </span>
+            <BookingStatusPill status={b.status} />
+          </button>
+        ))}
+
         {/* Find drivers: the main action, like a ride-hailing home screen */}
-        <button onClick={() => navigate('/fleet/drivers')} className="pressable relative flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-brand-orange to-brand-ember p-5 text-left text-white shadow-gold">
+        <button onClick={() => navigate('/fleet/drivers')} className="pressable shine relative flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-brand-orange to-brand-ember p-5 text-left text-white shadow-gold">
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/20"><MapPin className="h-7 w-7" /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[18px] font-bold">{t('find_drivers')}</span>
@@ -86,7 +110,43 @@ export const FleetHome = () => {
           <ChevronRight className="h-6 w-6" />
         </button>
 
-        <button onClick={() => navigate('/fleet/subscription')} className={cn('pressable flex w-full items-center gap-3 rounded-3xl p-4 text-left shadow-card', f.subscription.active ? 'bg-white' : 'bg-brand-navy text-white')}>
+        <div className="stagger grid grid-cols-4 gap-2.5">
+          {[
+            { key: 'job', emoji: '📝', label: t('post_job'), tone: 'from-sky-500 to-indigo-500', to: '/fleet/jobs/new' },
+            { key: 'vehicle', emoji: '🚛', label: t('add_vehicle'), tone: 'from-emerald-500 to-teal-600', to: '/fleet/vehicles/new' },
+            { key: 'plan', emoji: '👑', label: t('subscription'), tone: 'from-amber-400 to-orange-500', to: '/fleet/subscription' },
+            { key: 'journey', emoji: '🏆', label: t('journey_title'), tone: 'from-violet-500 to-purple-600', to: '/fleet/journey' },
+          ].map((q) => (
+            <button key={q.key} onClick={() => navigate(q.to)} className="pressable glass glass-edge flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3 shadow-glass-sm">
+              <span className={cn('grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-[22px] shadow-sm', q.tone)} aria-hidden>{q.emoji}</span>
+              <span className="line-clamp-2 text-center text-[11.5px] font-bold leading-tight text-brand-navy">{q.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Waiting on the owner: booking requests sent and job applicants to review */}
+        {(requests.length > 0 || applicants > 0) && (
+          <div className="grid grid-cols-2 gap-2.5">
+            {requests.length > 0 && (
+              <button onClick={() => navigate('/fleet/trips')} className="pressable glass glass-edge flex items-center gap-2.5 rounded-2xl p-3 text-left shadow-glass-sm">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-600"><Clock3 className="h-5 w-5" /></span>
+                <span className="min-w-0"><span className="block text-[18px] font-bold leading-none text-brand-navy">{requests.length}</span><span className="block truncate text-[12px] text-slate-500">{t('trips_requests')}</span></span>
+              </button>
+            )}
+            {applicants > 0 && (
+              <button onClick={() => navigate(jobWithApplicants ? `/fleet/jobs/${jobWithApplicants.id}` : '/fleet/jobs')} className="pressable glass glass-edge flex items-center gap-2.5 rounded-2xl p-3 text-left shadow-glass-sm ring-1 ring-brand-orange/40">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-orange-100 text-brand-orange"><Users className="h-5 w-5" /></span>
+                <span className="min-w-0"><span className="block text-[18px] font-bold leading-none text-brand-navy">{applicants}</span><span className="block truncate text-[12px] text-slate-500">{t('applicants')}</span></span>
+              </button>
+            )}
+          </div>
+        )}
+
+        <FleetStatus status={status} reason={f.rejectionReason} />
+
+        {journey && <JourneyCard j={journey} onClick={() => navigate('/fleet/journey')} />}
+
+        <button onClick={() => navigate('/fleet/subscription')} className={cn('pressable flex w-full items-center gap-3 rounded-3xl p-4 text-left shadow-card', f.subscription.active ? 'glass glass-edge' : 'bg-brand-navy text-white')}>
           <span className={cn('grid h-11 w-11 shrink-0 place-items-center rounded-2xl', f.subscription.active ? 'bg-emerald-50 text-emerald-600' : 'bg-white/10 text-orange-300')}><Crown className="h-5 w-5" /></span>
           <span className="min-w-0 flex-1">
             <span className={cn('block text-[15px] font-bold', f.subscription.active ? 'text-brand-navy' : 'text-white')}>{t('sub_title')}</span>
@@ -97,7 +157,6 @@ export const FleetHome = () => {
           <ChevronRight className="h-5 w-5 opacity-60" />
         </button>
 
-        <FleetStatus status={status} reason={f.rejectionReason} />
 
         <section>
           <div className="mb-3 flex items-center justify-between px-1">
@@ -116,7 +175,7 @@ export const FleetHome = () => {
           ) : (
             <div className="space-y-3">
               {f.vehicles.map((v) => (
-                <div key={v.id} className="overflow-hidden rounded-3xl bg-white shadow-card">
+                <div key={v.id} className="overflow-hidden rounded-3xl glass glass-edge shadow-card">
                   <div className="flex snap-x gap-1 overflow-x-auto no-scrollbar">
                     {v.photos.map((p) => (
                       <img key={p} src={fileUrl(p)} alt="" className="h-40 w-full shrink-0 snap-center object-cover" style={{ width: v.photos.length > 1 ? '85%' : '100%' }} />
@@ -126,7 +185,7 @@ export const FleetHome = () => {
                     <div className="min-w-0 flex-1">
                       <p className="text-[16px] font-bold text-brand-navy">{v.registrationNumber}</p>
                       <p className="truncate text-[13px] text-slate-500">
-                        {t(vehicleKey(v.vehicleType))} · {v.manufacturer} {v.model}{v.manufacturingYear ? ` · ${v.manufacturingYear}` : ''}{v.capacity ? ` · ${v.capacity}` : ''}
+                        {vehicleEmoji(v.vehicleType)} {t(vehicleKey(v.vehicleType))} · {v.manufacturer} {v.model}{v.manufacturingYear ? ` · ${v.manufacturingYear}` : ''}{v.capacity ? ` · ${v.capacity}` : ''}
                       </p>
                     </div>
                     <StatusPill status={v.verificationStatus} label={t(`doc_status_${v.verificationStatus}` as TranslationKey)} />

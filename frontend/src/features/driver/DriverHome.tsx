@@ -10,10 +10,12 @@ import { useT } from '../../i18n';
 import { driverService, apiError, fileUrl } from '../../services/api';
 import { shareLocationThrottled } from '../../lib/device';
 import { useAuthStore } from '../../store/authStore';
-import { ROUTE_TYPES, vehicleKey } from '../../config/vehicles';
+import { ROUTE_TYPES, vehicleEmoji, vehicleKey } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
 import { driverTasks, extraTasks, useDriver, type TaskId } from './useDriver';
 import type { DriverBooking } from './DriverTrips';
+import { PostAlertSheet, RoadAlertCard, RouteNote, useRoadFeed } from './RoadAlerts';
+import type { RoadAlert } from '../../services/api';
 
 const TASK_ICON: Record<TaskId, typeof House> = {
   address: House, licence: IdCard, documents: FileText, vehicle: Truck, experience: Route, emergency: HeartPulse,
@@ -34,6 +36,8 @@ export const DriverHome = () => {
   const setProfile = useAuthStore((s) => s.setProfile);
   const { data: d, isLoading, isError, refetch } = useDriver();
   const [locationOk, setLocationOk] = useState<boolean | null>(null);
+  const [posting, setPosting] = useState(false);
+  const { data: feed } = useRoadFeed();
 
   // Share location in the background so fleet owners nearby can find this driver
   const shareLocation = () =>
@@ -95,7 +99,7 @@ export const DriverHome = () => {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] text-white/60">{t('hello')} 👋</p>
-            <h1 className="truncate font-display text-[24px] font-bold">{firstName}</h1>
+            <h1 className="flex items-center gap-1.5 truncate font-display text-[24px] font-bold">{firstName}{status === 'APPROVED' && <BadgeCheck className="h-5 w-5 shrink-0 text-emerald-400" aria-label={t('approved_title')} />}</h1>
             <p className="mt-0.5 flex items-center gap-2 text-[12px] text-white/50">
               <span>{t('registration_id')}: {d.registrationId}</span>
               {d.ratingCount > 0 && <span className="inline-flex items-center gap-0.5 font-semibold text-amber-300"><Star className="h-3 w-3 fill-amber-300" /> {d.ratingAvg.toFixed(1)}</span>}
@@ -125,8 +129,6 @@ export const DriverHome = () => {
       </header>
 
       <div className="relative z-10 -mt-10 space-y-4 px-4">
-        <StatusCard status={status} doneCount={doneCount} total={required.length} />
-
         {activeTrip && (
           <button onClick={() => navigate(`/driver/trips/${activeTrip.id}`)} className="pressable flex w-full items-center gap-4 rounded-3xl bg-gradient-to-r from-brand-orange to-brand-ember p-4 text-left text-white shadow-gold">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/20"><Truck className="h-6 w-6" /></span>
@@ -151,6 +153,37 @@ export const DriverHome = () => {
           </button>
         )}
 
+
+        {/* Most-used shortcuts that are not already in the bottom bar */}
+        <div className="stagger grid grid-cols-4 gap-2.5">
+          {([
+            status === 'APPROVED'
+              ? { key: 'report', emoji: '📸', label: t('ra_report'), tone: 'from-brand-orange to-brand-ember', onClick: () => setPosting(true) }
+              : { key: 'docs', emoji: '📄', label: t('nav_documents'), tone: 'from-sky-500 to-indigo-500', onClick: () => navigate('/driver/documents') },
+            { key: 'road', emoji: '🚨', label: t('road_alerts'), tone: 'from-red-500 to-rose-600', onClick: () => navigate('/driver/alerts?tab=road'), n: feed?.alerts.length },
+            { key: 'places', emoji: '🍛', label: t('ra_tab_places'), tone: 'from-emerald-500 to-teal-600', onClick: () => navigate('/driver/alerts?tab=road&view=places') },
+            status === 'APPROVED'
+              ? { key: 'docs', emoji: '📄', label: t('nav_documents'), tone: 'from-sky-500 to-indigo-500', onClick: () => navigate('/driver/documents') }
+              : { key: 'notes', emoji: '🔔', label: t('my_notifications'), tone: 'from-violet-500 to-purple-600', onClick: () => navigate('/driver/alerts?tab=notifications') },
+          ] as { key: string; emoji: string; label: string; tone: string; onClick: () => void; n?: number }[]).map((q) => (
+            <button key={q.key} onClick={q.onClick} className="pressable glass glass-edge relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3 shadow-glass-sm">
+              <span className={cn('grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br text-[22px] shadow-sm', q.tone)} aria-hidden>{q.emoji}</span>
+              <span className="line-clamp-2 text-center text-[11.5px] font-bold leading-tight text-brand-navy">{q.label}</span>
+              {!!q.n && <span className="absolute right-1.5 top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">{q.n}</span>}
+            </button>
+          ))}
+        </div>
+
+        {/* Road alerts on the route of the current trip */}
+        {feed && (
+          <section>
+            <SectionHead title={t('ra_on_route')} onMore={() => navigate('/driver/alerts?tab=road')} />
+            {feed.alerts.length > 0
+              ? <AlertRow list={feed.alerts} />
+              : <Card className="flex items-center gap-3 py-3.5"><span className="text-[26px]" aria-hidden>🛣️</span><div className="min-w-0 flex-1"><p className="text-[14px] font-bold text-brand-navy">{t('ra_empty_route')}</p><RouteNote feed={feed} /></div></Card>}
+          </section>
+        )}
+
         {status === 'APPROVED' && (
           <Card>
             <p className="text-[15px] font-bold text-brand-navy">{t('current_route')}</p>
@@ -171,6 +204,8 @@ export const DriverHome = () => {
           </Card>
         )}
 
+        {status !== 'APPROVED' && <StatusCard status={status} doneCount={doneCount} total={required.length} />}
+
         {toFix.length > 0 && (
           <Card className="ring-1 ring-red-200">
             <p className="mb-2 flex items-center gap-2 text-[15px] font-bold text-red-600"><AlertTriangle className="h-5 w-5" /> {t('fix_title')}</p>
@@ -186,7 +221,7 @@ export const DriverHome = () => {
         )}
 
         {status !== 'APPROVED' && (
-          <section className="overflow-hidden rounded-3xl bg-white shadow-card">
+          <section className="overflow-hidden rounded-3xl glass glass-edge shadow-card">
             <div className="flex items-center justify-between px-4 pb-1 pt-4">
               <h2 className="text-[17px] font-bold text-brand-navy">{t('finish_profile')}</h2>
               <span className="text-[13px] font-semibold text-slate-500">{t('steps_done', { n: doneCount, t: required.length })}</span>
@@ -217,7 +252,14 @@ export const DriverHome = () => {
           <Btn onClick={() => submit.mutate()} loading={submit.isPending}><Send className="h-5 w-5" /> {t('send_for_verification')}</Btn>
         )}
 
-        <section className="overflow-hidden rounded-3xl bg-white shadow-card">
+        {feed && feed.places.length > 0 && (
+          <section>
+            <SectionHead title={t('ra_places_on_route')} onMore={() => navigate('/driver/alerts?tab=road&view=places')} />
+            <AlertRow list={feed.places} />
+          </section>
+        )}
+
+        <section className="overflow-hidden rounded-3xl glass glass-edge shadow-card">
           <div className="px-4 pb-1 pt-4">
             <h2 className="text-[17px] font-bold text-brand-navy">{t('more_work_title')}</h2>
             <p className="text-[13px] text-slate-500">{t('more_work_sub')}</p>
@@ -239,15 +281,33 @@ export const DriverHome = () => {
             <p className="mb-2.5 text-[13px] font-semibold text-slate-500">{t('fleet_title')}</p>
             <div className="flex flex-wrap gap-2">
               {d.vehicleTypes.map((v) => (
-                <span key={v} className="rounded-full bg-brand-navy/5 px-3 py-1.5 text-[13px] font-semibold text-brand-navy">{t(vehicleKey(v))}</span>
+                <span key={v} className="rounded-full bg-brand-navy/5 px-3 py-1.5 text-[13px] font-semibold text-brand-navy"><span aria-hidden>{vehicleEmoji(v)}</span> {t(vehicleKey(v))}</span>
               ))}
             </div>
           </Card>
         )}
       </div>
+      <PostAlertSheet open={posting} onClose={() => setPosting(false)} />
     </div>
   );
 };
+
+const SectionHead = ({ title, onMore }: { title: string; onMore: () => void }) => {
+  const t = useT();
+  return (
+    <div className="mb-2 flex items-center justify-between px-1">
+      <h2 className="text-[16px] font-bold text-brand-navy">{title}</h2>
+      <button onClick={onMore} className="pressable inline-flex items-center text-[13px] font-semibold text-brand-orange">{t('see_all')} <ChevronRight className="h-4 w-4" /></button>
+    </div>
+  );
+};
+
+/* Horizontal swipe row; data-noswipe keeps the tab swipe from taking over */
+const AlertRow = ({ list }: { list: RoadAlert[] }) => (
+  <div data-noswipe className="snap-row -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+    {list.slice(0, 8).map((a) => <div key={a.id} className="snap-start"><RoadAlertCard a={a} compact /></div>)}
+  </div>
+);
 
 const StatusCard = ({ status, doneCount, total }: { status: string; doneCount: number; total: number }) => {
   const t = useT();

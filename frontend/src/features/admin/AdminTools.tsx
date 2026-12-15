@@ -12,10 +12,11 @@ import { INDIAN_STATES, ROUTE_TYPES, VEHICLE_TYPES } from '../../config/vehicles
 import { openFetchedLink } from '../../lib/openLink';
 import { cn } from '../../lib/utils';
 import { AdminStatus, adminBtn, adminInput, vehicleLabel } from './AdminPages';
+import { SuperOnly } from './AdminLayout';
 
 /* ── Small shared pieces ── */
 
-const Dialog = ({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) => (
+export const Dialog = ({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) => (
   <div className="fixed inset-0 z-50 grid place-items-center p-4">
     <button aria-label="Close" className="absolute inset-0 bg-black/50" onClick={onClose} />
     <div className="relative flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl bg-white shadow-2xl">
@@ -26,11 +27,11 @@ const Dialog = ({ title, onClose, children, footer }: { title: string; onClose: 
   </div>
 );
 
-const L = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => (
+export const L = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => (
   <label className={cn('block', className)}><span className="mb-1 block text-[12.5px] font-semibold text-slate-500">{label}</span>{children}</label>
 );
 
-const Chips = ({ options, value, onChange }: { options: { code: string; label: string }[]; value: string[]; onChange: (v: string[]) => void }) => (
+export const Chips = ({ options, value, onChange }: { options: { code: string; label: string }[]; value: string[]; onChange: (v: string[]) => void }) => (
   <div className="flex flex-wrap gap-1.5">
     {options.map((o) => {
       const on = value.includes(o.code);
@@ -57,7 +58,10 @@ const saveFile = (blob: Blob, name: string) => {
 
 /* ── Export to Excel (CSV) ── */
 
-export const ExportButton = ({ kind, className }: { kind: 'drivers' | 'fleet-owners' | 'payments'; className?: string }) => {
+type ExportProps = { kind: 'drivers' | 'fleet-owners' | 'payments'; className?: string };
+/* Exports and deactivation are super-admin only; employees don't see the buttons */
+export const ExportButton = (p: ExportProps) => <SuperOnly><ExportButtonInner {...p} /></SuperOnly>;
+const ExportButtonInner = ({ kind, className }: ExportProps) => {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -93,7 +97,9 @@ export const DeactivatedBadge = ({ className }: { className?: string }) => (
   <span className={cn('inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-1 text-[12px] font-bold text-red-700', className)}><Ban className="h-3.5 w-3.5" /> Deactivated</span>
 );
 
-export const AccountActiveButton = ({ userId, isActive, onDone, className }: { userId: string; isActive: boolean; onDone: () => void; className?: string }) => {
+type ActiveProps = { userId: string; isActive: boolean; onDone: () => void; className?: string };
+export const AccountActiveButton = (p: ActiveProps) => <SuperOnly><AccountActiveInner {...p} /></SuperOnly>;
+const AccountActiveInner = ({ userId, isActive, onDone, className }: ActiveProps) => {
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
