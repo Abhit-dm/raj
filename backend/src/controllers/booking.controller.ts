@@ -6,6 +6,8 @@
 import { Request, Response } from 'express';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { readPoint } from '../lib/geo';
+import { expireStaleRequests } from '../lib/jobs'; // also runs every 10 minutes in the background
 import {
   ENGAGED_STATUSES, ROUTE_TYPES, activeBookingForDriver, getDriverByUser, getOwnerByUser, hasActiveSubscription,
   isOwnFileUrl, maskPhone, normalizeFileUrl, notify, str,
@@ -49,6 +51,7 @@ const forDriver = (b: FullBooking) => ({
 });
 const strip = (b: FullBooking) => ({
   id: b.id, status: b.status, routeType: b.routeType, pickupLocation: b.pickupLocation, dropLocation: b.dropLocation,
+  dropLat: b.dropLat, dropLng: b.dropLng,
   startDate: b.startDate, notes: b.notes, declineReason: b.declineReason,
   reportPhotoUrl: b.reportPhotoUrl, reportLat: b.reportLat, reportLng: b.reportLng, reportedAt: b.reportedAt,
   handoverApprovedAt: b.handoverApprovedAt, startedAt: b.startedAt, completedAt: b.completedAt, completedBy: b.completedBy,
@@ -58,8 +61,6 @@ const strip = (b: FullBooking) => ({
 });
 
 /* Requests nobody answered within 24 hours lapse */
-const expireStaleRequests = () =>
-  prisma.booking.updateMany({ where: { status: 'REQUESTED', createdAt: { lt: new Date(Date.now() - 24 * 3600e3) } }, data: { status: 'CANCELLED', declineReason: 'No response within 24 hours' } });
 
 export class BookingController {
   /* ── Fleet owner ── */
@@ -81,6 +82,9 @@ export class BookingController {
       const dropLocation = str(req.body?.dropLocation, 160) || null;
       const startDate = new Date(String(req.body?.startDate ?? ''));
       const notes = str(req.body?.notes, 500) || null;
+      // Optional destination pin, used to show the driver road alerts along the route
+      const drop = req.body?.dropLat != null && req.body?.dropLng != null ? readPoint(req.body.dropLat, req.body.dropLng) : null;
+      if (req.body?.dropLat != null && !drop) { res.status(400).json({ success: false, error: 'The destination pin is outside India' }); return; }
       if (!ROUTE_TYPES.includes(routeType)) { res.status(400).json({ success: false, error: 'Choose a route type' }); return; }
       if (pickupLocation.length < 2) { res.status(400).json({ success: false, error: 'Enter where the driver should report' }); return; }
       if (Number.isNaN(startDate.getTime())) { res.status(400).json({ success: false, error: 'Choose the start date' }); return; }
@@ -96,7 +100,7 @@ export class BookingController {
       if (dup) { res.status(409).json({ success: false, error: 'You already sent this driver a request. Wait for the reply.' }); return; }
 
       const booking = await prisma.booking.create({
-        data: { ownerId: owner.id, driverId: driver.id, vehicleId, routeType, pickupLocation, dropLocation, startDate, notes },
+        data: { ownerId: owner.id, driverId: driver.id, vehicleId, routeType, pickupLocation, dropLocation, startDate, notes, dropLat: drop?.lat ?? null, dropLng: drop?.lng ?? null },
         include: bookingInclude,
       });
       notify({ driverId: driver.id }, 'New booking request', `${ownerLabel(owner)} wants to book you from ${pickupLocation}. Accept or decline within 24 hours.`, 'BOOKING', `/driver/trips/${booking.id}`);

@@ -69,7 +69,7 @@ const DocRow = ({ type, doc, uploading, onPick }: { type: string; doc?: DriverDo
   const locked = doc?.verificationStatus === 'VERIFIED';
 
   return (
-    <div className={cn('flex items-center gap-3.5 rounded-3xl bg-white p-3.5 shadow-card', needsFix && 'ring-2 ring-red-300')}>
+    <div className={cn('flex items-center gap-3.5 rounded-3xl glass glass-edge p-3.5 shadow-card', needsFix && 'ring-2 ring-red-300')}>
       <button
         onClick={() => doc && window.open(fileUrl(doc.fileUrl), '_blank')}
         className={cn('grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl', doc ? 'bg-slate-100' : 'border-2 border-dashed border-slate-200 bg-slate-50')}

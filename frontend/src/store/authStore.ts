@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /* DRIVER_FLEET = "driver with fleet": one account with both the driver and the fleet owner apps */
-export type Role = 'DRIVER' | 'FLEET_OWNER' | 'DRIVER_FLEET';
+export type Role = 'DRIVER' | 'FLEET_OWNER' | 'DRIVER_FLEET' | 'AFFILIATE';
 export type Mode = 'driver' | 'fleet';
 
 export type SessionUser = {
@@ -21,6 +21,7 @@ export type SessionProfile = {
   registrationId?: string;
   mobileNumber: string;
   verificationStatus: string;
+  code?: string; // affiliates: their referral code
   registrationType?: string;
   vehicleTypes?: string[];
 };
@@ -47,6 +48,7 @@ export const canDrive = (role?: string) => role === 'DRIVER' || role === 'DRIVER
 export const canFleet = (role?: string) => role === 'FLEET_OWNER' || role === 'DRIVER_FLEET';
 
 export const homePathFor = (role?: string, mode?: Mode) => {
+  if (role === 'AFFILIATE') return '/partner';
   if (role === 'FLEET_OWNER') return '/fleet';
   if (role === 'DRIVER_FLEET' && mode === 'fleet') return '/fleet';
   return '/driver';

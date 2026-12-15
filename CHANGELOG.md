@@ -2,6 +2,54 @@
 
 All notable changes to RajWorthman are recorded here.
 
+## [0.0.4] — 2026-12-15 · Sprint 4
+
+Road alerts, affiliates, employee logins, a glass redesign, billing, automatic jobs, security hardening and admin tools.
+
+### Added (part 2, 2026-12-15)
+- **Road alerts between drivers.** Temporary alerts (RTO check, traffic jam, accident, road work, road closed) expire 5 hours after posting; places (dhaba, safe parking, rest stop, mechanic) stay. Every post needs a photo taken on our server and a GPS point in India, from an approved driver; 10 posts a day; a nearby duplicate counts as a confirmation instead. Drivers vote; 3+ down votes (more than up) hide a post. The feed follows the trip route (current position → booking destination, 10 km corridor), else the heading from the last 30 minutes of trip points, else 25–30 km around; anything within 5 km always shows. Drivers on a running trip are notified of new alerts ahead of them. Temporary alerts are deleted 30 days after they end.
+- **Optional destination pin** on bookings (`dropLat`/`dropLng`).
+- **Affiliates.** Super admin creates single-use invite links (7 days, optionally locked to a phone). The partner signs up with phone OTP and gets a code (`RW` + 6 characters) and a referral link `/join?ref=CODE`. Users who sign up with a code are linked to the partner (`User.referredById`). Partner app: home, downline with stages. Admin: list, downline, enable/disable, invites.
+- **Employee logins.** New role `EMPLOYEE` signs in to the admin panel with email and password; the super admin ticks sections (drivers, fleet, payments, alerts). Access is read from the database on every request. Tasks with priority, due date, link, status and notes.
+- **Fleet owner journey** (`GET /api/fleet/journey`): level by completed trips, totals and milestones.
+- **Redesigned home screens** for drivers and fleet owners with the most-used actions first; glass UI kit, floating dock with swipe between tabs, sheet drag-to-close, page transitions; vehicle emojis.
+- Translations for the new screens in all 11 languages (Hindi complete; the other languages cover all labels, and some longer help sentences show in English).
+
+### Changed (part 2)
+- `requireAdmin` middleware removed; admin routes use `requireStaff` + `requireSection` / `requireSuper`. 403 responses carry `code: NO_SECTION | SUPER_ONLY`, and the admin panel only signs out on other 403s.
+- The driver **Alerts** tab has two sections (Road alerts, My notifications).
+
+### Added (part 1, 2026-12-14)
+- **GST invoices.** Every successful plan payment gets a PDF. With the company GSTIN configured on the server it is a tax invoice (series `RW/26-27/00001`, CGST + SGST inside the seller's state, IGST outside). Until then it is a payment receipt (`RWR/26-27/00001`). Numbers are sequential per financial year and never reused. Each invoice keeps the details it was issued with.
+- **Billing details** for fleet owners (company, optional GSTIN, address, city, state) on the Subscription screen. A GSTIN is checked, including its check digit and that it matches the state.
+- **Invoice / Receipt button** on each paid payment, for owners and in the admin Payments page. In the app the PDF opens in the phone's browser and saves to Downloads.
+- **Automatic jobs** every 10 minutes:
+  - booking requests not answered in 24 hours are cancelled, and both sides are told
+  - owners get a reminder 3 days before the plan ends (not when a renewal is already paid), and a notice when it ends
+  - trip GPS points older than 90 days are deleted
+- **Push notifications** (Firebase). The app and server are ready; they switch on once the Firebase files are added. Every in-app notification is then also a phone notification that opens the related screen.
+- **Admin tools:**
+  - edit driver details (name, date of birth, mobile, alternate mobile, vehicle types, routes, address, experience) and fleet owner details (including billing and GSTIN)
+  - deactivate or reactivate any login, with a reason (signs them out everywhere)
+  - **Duplicate numbers** page to merge drivers who registered twice with one number
+  - **Export to Excel** (CSV) for drivers, fleet owners and payments
+  - **Audit log** page: every sign-in, approval, edit, payment and export, with filters and a History link on each driver and owner
+- The Android app talks to `https://rajworthman.abhitcare.cloud`.
+
+### Security
+- Uploaded documents and photos are only served through signed links that expire, so a copied link stops working.
+- OTP limits per phone number: one code every 30 seconds, 5 per hour; 5 wrong codes lock that number for 15 minutes.
+- Admin login locks for 15 minutes after 5 wrong passwords. Every attempt is in the audit log.
+- Driver sign-up step 1 only accepts a profile photo uploaded to our server, and the mobile number is the verified login number.
+
+### Database
+- Four migrations, all additive:
+  - `20261215090000_sprint4_road_alert_enum` adds `ROAD_ALERT` to `NotificationType`.
+  - `20261215090100_sprint4_alerts_affiliates_staff` adds `RoadAlert`, `RoadAlertVote`, `Affiliate`, `AffiliateInvite`, `StaffTask`, user columns (`displayName`, `staffSections`, `lastLoginAt`, `referredById`) and `Booking.dropLat/dropLng`.
+  - `20261214090000_sprint4_billing_security_push` adds columns and tables only.
+  - `20261214090100_short_upload_paths` rewrites stored upload links from `http://<host>/uploads/x` to `/uploads/x`, so they work on both the IP and the https domain.
+- No data is removed.
+
 ## [0.0.3] — 2026-12-08 · Sprint 3
 
 Jobs, bookings, live trips and the fleet owner subscription.

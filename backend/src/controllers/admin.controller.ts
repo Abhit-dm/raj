@@ -35,26 +35,58 @@ const STATUS_TITLES: Record<string, string> = {
   UNDER_REVIEW: 'Your profile is being reviewed',
 };
 
+const ADMIN_MAX_FAILS = 5;
+const ADMIN_LOCK_MINUTES = 15;
+
 export class AdminController {
   /* ── Auth ── */
+  /* Password login. 5 wrong passwords in a row lock the account for 15 minutes; every attempt is audited. */
   login = async (req: Request, res: Response): Promise<void> => {
     try {
       const { email, password } = req.body ?? {};
       if (!email || !password) { res.status(400).json({ success: false, error: 'Email and password required' }); return; }
-      const user = await prisma.user.findUnique({ where: { email } });
-      if (!user || user.role !== 'ADMIN' || !user.passwordHash) {
+      const user = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } })
+        ?? await prisma.user.findUnique({ where: { email: String(email).trim() } });
+      if (!user || (user.role !== 'ADMIN' && user.role !== 'EMPLOYEE') || !user.passwordHash || !user.isActive) {
         res.status(401).json({ success: false, error: 'Invalid credentials' }); return;
       }
-      const valid = await bcrypt.compare(password, user.passwordHash);
-      if (!valid) { res.status(401).json({ success: false, error: 'Invalid credentials' }); return; }
+      const audit = (action: string, metadata?: Prisma.InputJsonValue) =>
+        prisma.auditLog.create({ data: { userId: user.id, action, entity: 'User', entityId: user.id, metadata, ipAddress: req.ip } });
+
+      if (user.lockedUntil && user.lockedUntil > new Date()) {
+        const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60e3);
+        await audit('ADMIN_LOGIN_BLOCKED');
+        res.setHeader('Retry-After', String(minutes * 60));
+        res.status(429).json({ success: false, error: `Too many wrong passwords. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`, code: 'LOCKED' });
+        return;
+      }
+      const valid = await bcrypt.compare(String(password), user.passwordHash);
+      if (!valid) {
+        const failed = user.failedLogins + 1;
+        const lock = failed >= ADMIN_MAX_FAILS;
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { failedLogins: lock ? 0 : failed, lockedUntil: lock ? new Date(Date.now() + ADMIN_LOCK_MINUTES * 60e3) : undefined },
+        });
+        await audit(lock ? 'ADMIN_LOCKED' : 'ADMIN_LOGIN_FAILED', { attempt: failed });
+        if (lock) {
+          res.status(429).json({ success: false, error: `Too many wrong passwords. The account is locked for ${ADMIN_LOCK_MINUTES} minutes.`, code: 'LOCKED' }); return;
+        }
+        res.status(401).json({ success: false, error: 'Invalid credentials', attemptsLeft: ADMIN_MAX_FAILS - failed }); return;
+      }
+      await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+      await audit('ADMIN_LOGIN');
 
       const accessToken = generateAccessToken({ userId: user.id, email: user.email ?? '', role: user.role });
       const refreshToken = generateRefreshToken({ userId: user.id });
       const expiresAt = new Date(); expiresAt.setDate(expiresAt.getDate() + 7);
       await prisma.refreshToken.create({ data: { token: refreshToken, userId: user.id, expiresAt } });
 
-      res.json({ success: true, data: { accessToken, refreshToken, user: { id: user.id, email: user.email, role: user.role } } });
-    } catch { res.status(500).json({ success: false, error: 'Login failed' }); }
+      res.json({ success: true, data: { accessToken, refreshToken, user: { id: user.id, email: user.email, role: user.role, name: user.displayName, sections: user.role === 'ADMIN' ? null : user.staffSections } } });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ success: false, error: 'Login failed' });
+    }
   };
 
   /* ── Counts for the sidebar and overview ── */
@@ -74,9 +106,26 @@ export class AdminController {
         prisma.jobPost.count({ where: { status: 'OPEN' } }),
         prisma.booking.count({ where: { status: { in: ['ACCEPTED', 'REPORTED', 'HANDOVER_APPROVED', 'IN_TRIP'] } } }),
       ]);
+      // Same rule as the duplicates page: more than one active account, or none signs in with the number
+      const [{ n: duplicates }] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM (
+          SELECT d."mobileNumber" FROM "Driver" d JOIN "User" u ON u.id = d."userId"
+          WHERE d."mobileNumber" IS NOT NULL AND d."mobileNumber" <> ''
+          GROUP BY d."mobileNumber"
+          HAVING count(*) > 1 AND (count(*) FILTER (WHERE u."isActive") > 1 OR NOT coalesce(bool_or(u.phone = d."mobileNumber"), false))
+        ) x`;
+      const [liveAlerts, places, affiliates, employees] = await Promise.all([
+        prisma.roadAlert.count({ where: { hiddenAt: null, isPlace: false, expiresAt: { gt: now } } }),
+        prisma.roadAlert.count({ where: { hiddenAt: null, isPlace: true } }),
+        prisma.affiliate.count(),
+        prisma.user.count({ where: { role: 'EMPLOYEE', isActive: true } }),
+      ]);
       res.json({
         success: true,
         data: {
+          duplicates,
+          roadAlerts: { live: liveAlerts, places },
+          team: { affiliates, employees },
           drivers,
           fleet: { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles, subscribers },
           payments: { pendingCash },
@@ -108,7 +157,7 @@ export class AdminController {
       const [drivers, total] = await Promise.all([
         prisma.driver.findMany({
           where,
-          include: { address: true, documents: true, drivingLicence: true, vehicles: { select: { id: true } } },
+          include: { address: true, documents: true, drivingLicence: true, vehicles: { select: { id: true } }, user: { select: { isActive: true } } },
           orderBy: { createdAt: 'desc' },
           skip,
           take,
@@ -132,7 +181,7 @@ export class AdminController {
           documents: { orderBy: { uploadedAt: 'asc' } },
           vehicles: true,
           employments: { orderBy: { createdAt: 'desc' } },
-          user: { select: { email: true, phone: true, language: true, createdAt: true, role: true } },
+          user: { select: { id: true, email: true, phone: true, language: true, createdAt: true, role: true, isActive: true } },
         },
       });
       if (!driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
@@ -207,18 +256,17 @@ export class AdminController {
         await prisma.vehicle.updateMany({ where: { driverId: driver.id, verificationStatus: { in: ['PENDING', 'UNDER_REVIEW'] } }, data: { verificationStatus: 'VERIFIED' } });
       }
 
-      await prisma.notification.create({
-        data: {
-          driverId: driver.id,
-          title: STATUS_TITLES[status] ?? 'Registration update',
-          message: status === 'APPROVED'
-            ? 'Congratulations! Your profile is verified. You can now receive work.'
-            : status === 'UNDER_REVIEW'
-            ? 'Our team has started checking your documents.'
-            : `${rejectionReason}`,
-          type: status === 'APPROVED' ? 'APPROVAL' : status === 'UNDER_REVIEW' ? 'REGISTRATION' : 'REJECTION',
-        },
-      });
+      await notify(
+        { driverId: driver.id },
+        STATUS_TITLES[status] ?? 'Registration update',
+        status === 'APPROVED'
+          ? 'Congratulations! Your profile is verified. You can now receive work.'
+          : status === 'UNDER_REVIEW'
+          ? 'Our team has started checking your documents.'
+          : `${rejectionReason}`,
+        status === 'APPROVED' ? 'APPROVAL' : status === 'UNDER_REVIEW' ? 'REGISTRATION' : 'REJECTION',
+        '/driver',
+      );
       await prisma.auditLog.create({
         data: { userId: req.user!.userId, action: `DRIVER_${status}`, entity: 'Driver', entityId: driver.id, metadata: { rejectionReason }, ipAddress: req.ip },
       });
@@ -248,13 +296,9 @@ export class AdminController {
       const label = DOC_LABELS[doc.documentType] ?? doc.documentType;
       if (status === 'RESUBMISSION_REQUIRED') {
         await prisma.driver.update({ where: { id: doc.driverId }, data: { verificationStatus: 'RESUBMISSION_REQUIRED' } });
-        await prisma.notification.create({
-          data: { driverId: doc.driverId, title: `Upload your ${label} again`, message: String(reason).trim(), type: 'DOCUMENT' },
-        });
+        await notify({ driverId: doc.driverId }, `Upload your ${label} again`, String(reason).trim(), 'DOCUMENT', '/driver');
       } else {
-        await prisma.notification.create({
-          data: { driverId: doc.driverId, title: `${label} verified`, message: `Your ${label} has been accepted.`, type: 'DOCUMENT' },
-        });
+        await notify({ driverId: doc.driverId }, `${label} verified`, `Your ${label} has been accepted.`, 'DOCUMENT', '/driver');
       }
       await prisma.auditLog.create({
         data: { userId: req.user!.userId, action: `DOCUMENT_${status}`, entity: 'DriverDocument', entityId: doc.id, metadata: { reason }, ipAddress: req.ip },
@@ -280,7 +324,7 @@ export class AdminController {
       }
       const owners = await prisma.fleetOwner.findMany({
         where, orderBy: { createdAt: 'desc' }, take: 200,
-        include: { _count: { select: { vehicles: true } } },
+        include: { _count: { select: { vehicles: true } }, user: { select: { isActive: true } } },
       });
       res.json({ success: true, data: owners });
     } catch { res.status(500).json({ success: false, error: 'Failed to fetch fleet owners' }); }
@@ -291,7 +335,7 @@ export class AdminController {
       where: { id: String(req.params.id) },
       include: {
         vehicles: { orderBy: { createdAt: 'desc' } },
-        user: { select: { phone: true, language: true, createdAt: true, role: true } },
+        user: { select: { id: true, phone: true, language: true, createdAt: true, role: true, isActive: true } },
         subscriptions: { orderBy: { endsAt: 'desc' }, take: 1 },
         jobs: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, title: true, status: true, createdAt: true } },
       },

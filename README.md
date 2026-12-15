@@ -221,7 +221,7 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | Variable | Required | Description |
 |---|---|---|
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `JWT_SECRET` | Yes | Strong random string for access tokens |
+| `JWT_SECRET` | Yes | Strong random string for access tokens. Also signs `/uploads` links, so changing it expires every file link that has been shared |
 | `JWT_REFRESH_SECRET` | Yes | Strong random string for refresh tokens |
 | `JWT_EXPIRES_IN` | No | Access token TTL (default `15m`) |
 | `JWT_REFRESH_EXPIRES_IN` | No | Refresh token TTL (default `7d`) |
@@ -231,6 +231,11 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `SMTP_HOST` | No | SMTP server for email notifications |
 | `SMTP_USER` | No | SMTP username |
 | `SMTP_PASS` | No | SMTP password |
+| `PUBLIC_APP_URL` | Yes in production | Public address of the site, e.g. `https://rajworthman.abhitcare.cloud`. Used for PhonePe return links and invoice links |
+| `INVOICE_SELLER_NAME` / `_ADDRESS` / `_STATE` / `_GSTIN` / `_PHONE` / `_EMAIL` | No | Seller details printed on invoices. With a valid `INVOICE_SELLER_GSTIN`, payments get GST tax invoices (series `RW/yy-yy/00001`); without one they get payment receipts (`RWR/yy-yy/00001`) |
+| `INVOICE_SAC` | No | SAC code on invoices (default `998599`; confirm with your CA) |
+| `FIREBASE_SERVICE_ACCOUNT_FILE` | No | Path to the Firebase service-account JSON. Turns on push notifications |
+| `DISABLE_JOBS` | No | `true` stops the background jobs (request expiry, plan reminders, clean-up) |
 
 ### frontend/.env
 
@@ -239,6 +244,16 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `VITE_API_URL` | Yes | Backend URL prefix (use `/api` with a proxy, or full URL) |
 | `VITE_CLOUDINARY_CLOUD_NAME` | Yes | Your Cloudinary cloud name |
 | `VITE_CLOUDINARY_UPLOAD_PRESET` | Yes | Unsigned upload preset name |
+| `VITE_PUSH_ENABLED` | No | `true` (in `.env.android`) once `google-services.json` is in `android/app/`. Leave it off before that: without the Firebase file, registering for push crashes the app |
+
+### Push notifications (Firebase)
+
+1. In the Firebase console create a project and add an **Android app** with package `com.rajworthman.driver`.
+2. Download `google-services.json` into `frontend/android/app/`.
+3. Set `VITE_PUSH_ENABLED=true` in `frontend/.env.android` and rebuild the APK.
+4. In Project settings → Service accounts, generate a private key. Copy it to the server, `chmod 600` it, and set `FIREBASE_SERVICE_ACCOUNT_FILE` to its path.
+
+Every in-app notification is then also sent as a push on the `rajworthman_alerts` channel. Tapping it opens the related screen.
 
 ---
 
@@ -249,11 +264,13 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `/` | Public website (the Android app opens straight to the app instead) |
 | `/login` | Mobile number + OTP login |
 | `/signup/:step` | Sign-up: role → language → permissions → phone/OTP → details → (drivers) work type |
-| `/driver` | Driver home: status, online switch, remaining-steps checklist |
+| `/driver` | Driver home: online switch, trip, quick actions, road alerts on the route, places, remaining steps |
 | `/driver/task/:task` | address · licence · experience · emergency · vehicle |
 | `/driver/documents` | Upload / re-upload documents (camera, gallery, files) |
-| `/driver/alerts`, `/driver/profile` | Notifications, profile + language |
-| `/fleet` | Fleet owner home: fleet list, send for verification |
+| `/driver/alerts?tab=road\|notifications[&view=places\|mine]` | Road alerts (route, places, own posts) and notifications |
+| `/driver/profile` | Profile + language |
+| `/fleet` | Fleet owner home: running trips, find drivers, quick actions, waiting requests, journey, fleet |
+| `/fleet/journey` | Level, totals and milestones |
 | `/fleet/vehicles/new` | Add a vehicle with photos |
 | `/fleet/drivers` | Drivers nearby on an OpenStreetMap map |
 | `/fleet/drivers/:id[/book]` | Driver profile, booking request |
@@ -267,6 +284,13 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 | `/admin/drivers/new` | Admin registers a driver |
 | `/admin/drivers/:id` | Driver detail, per-document accept / re-upload, accept / reject driver |
 | `/admin/fleet-owners[/:id]` | Fleet owners and their vehicles |
+| `/admin/tasks` | Team tasks (super admin) / my tasks (employee) |
+| `/admin/employees` | Employee logins and their sections (super admin) |
+| `/admin/affiliates[/:id]` | Affiliates, invite links, downline (super admin) |
+| `/admin/road-alerts` | Moderate road alerts and places |
+| `/join?ref=CODE` | Referral link: saves the code and opens sign-up |
+| `/partner/join/:token` | Affiliate invite link from the super admin |
+| `/partner`, `/partner/downline`, `/partner/profile` | Partner (affiliate) app |
 
 ---
 
@@ -276,7 +300,10 @@ After this, log in at **http://localhost:5173/admin/login** with those credentia
 ```
 POST /api/auth/otp/send       # { phone } → { isRegistered, testMode }
 POST /api/auth/otp/verify     # { phone, otp } → session, or { isNewUser, signupToken }
-POST /api/auth/signup         # { signupToken, role, language, firstName, lastName, dateOfBirth, registrationType?, vehicleTypes? }
+POST /api/auth/signup         # { signupToken, role, language, firstName, lastName, dateOfBirth, registrationType?, vehicleTypes?, referralCode? }
+                              # role AFFILIATE needs { inviteToken, city? }
+GET  /api/auth/referral/:code        # is this referral code valid → { name }
+GET  /api/auth/affiliate-invite/:token  # invite check → { name, phoneHint, expiresAt }
 POST /api/auth/refresh
 POST /api/auth/logout
 GET  /api/auth/me
@@ -309,20 +336,38 @@ PUT  /api/drivers/bookings/:id            # { action: ACCEPT | DECLINE | REPORT 
 POST /api/drivers/bookings/:id/location   # live ping while IN_TRIP (max 1 per 5 s)
 ```
 
+### Road alerts (v0.0.4)
+```
+GET    /api/drivers/road-alerts            # { mode, reason, canPost, alerts, places, mine } along the current route
+POST   /api/drivers/road-alerts            # { kind, photoUrl, latitude, longitude, title?, note? }  409 DUPLICATE → { alertId }
+PUT    /api/drivers/road-alerts/:id/vote   # { up: boolean }
+DELETE /api/drivers/road-alerts/:id        # own post only
+```
+
+### Partner (affiliate app)
+```
+GET /api/partner/me         # code, link, summary, 5 recent sign-ups
+GET /api/partner/downline   # everyone who signed up with the code
+```
+
 ### Fleet owner
 ```
 GET  /api/fleet/me · PUT /api/fleet/me · PUT /api/fleet/me/location
+GET  /api/fleet/journey                   # level, totals, milestones
 POST /api/fleet/vehicles · DELETE /api/fleet/vehicles/:id
 POST /api/fleet/me/submit
 GET  /api/fleet/drivers/nearby?lat=&lng=&radiusKm=&vehicleType=&routeType=
 GET  /api/fleet/drivers/:id
 GET  /api/fleet/jobs · POST /api/fleet/jobs (402 without subscription) · PUT /api/fleet/jobs/:id/status
 GET  /api/fleet/jobs/:id/applicants · PUT /api/fleet/applications/:appId   # { decision: ACCEPT | REJECT }
-GET  /api/fleet/bookings · POST /api/fleet/bookings (402 without subscription) · GET /api/fleet/bookings/:id
+GET  /api/fleet/bookings · POST /api/fleet/bookings (402 without subscription; optional dropLat/dropLng) · GET /api/fleet/bookings/:id
 PUT  /api/fleet/bookings/:id              # { action: CANCEL | APPROVE_HANDOVER | RELEASE }
 POST /api/fleet/bookings/:id/rating       # { stars 1-5, comment }
 GET  /api/fleet/subscription · POST /api/fleet/subscription/checkout   # { method: CASH | PHONEPE }
 GET  /api/fleet/subscription/orders/:orderId
+PUT  /api/fleet/subscription/billing      # { companyName, gstin, billingAddress, city, state }
+GET  /api/fleet/subscription/payments/:id/invoice   # -> { url } valid 10 minutes
+GET  /api/invoices/:id.pdf?t=<token>[&download=1]   # the invoice / receipt PDF
 POST /api/payments/phonepe/webhook        # PhonePe server callback
 ```
 Without an active subscription, driver phone numbers come back masked to the last 3 digits.
@@ -330,9 +375,13 @@ Without an active subscription, driver phone numbers come back masked to the las
 ### Notifications (drivers and fleet owners)
 ```
 GET /api/notifications · GET /api/notifications/unread-count · PUT /api/notifications/read-all
+POST /api/push/token · DELETE /api/push/token   # { token, platform } device registration for push
 ```
 
-### Admin (requires admin JWT)
+Uploaded files (`/uploads/...`) need a signed link. API responses sign them automatically (valid at least 24 hours); unsigned links return 403.
+
+### Admin (super admin or employee JWT)
+Employees only reach the sections ticked for them (`drivers`, `fleet`, `payments`, `alerts`); otherwise 403 `code: NO_SECTION`. Super-admin-only routes return 403 `code: SUPER_ONLY`.
 ```
 POST /api/admin/seed                     # One-time admin account creation
 POST /api/admin/login
@@ -346,7 +395,21 @@ GET  /api/admin/fleet-owners · GET /api/admin/fleet-owners/:id
 PUT  /api/admin/fleet-owners/:id/status
 GET  /api/admin/payments?status=&method=
 PUT  /api/admin/payments/:id             # { decision: CONFIRM | REJECT }  (cash payments)
+GET  /api/admin/payments/:id/invoice     # -> { url }
+PUT  /api/admin/drivers/:id              # edit names, DOB, mobile, alternate mobile, vehicle types, routes, address, experience
+PUT  /api/admin/fleet-owners/:id         # edit names, mobile, company, city, billing address, state, GSTIN
+PUT  /api/admin/accounts/:userId/active  # { active, reason }  deactivate / reactivate a login
+GET  /api/admin/duplicates · POST /api/admin/duplicates/resolve   # { mobileNumber, keepDriverId }
+GET  /api/admin/export/:kind             # drivers | fleet-owners | payments  (CSV, opens in Excel)
+GET  /api/admin/audit?entity=&action=&entityId=&page=
+GET  /api/admin/me                       # who is signed in, sections, open tasks
+GET  /api/admin/tasks?status=&assignedTo=&mine=1 · POST /api/admin/tasks (super) · PUT /api/admin/tasks/:id
+GET  /api/admin/employees · POST /api/admin/employees · PUT /api/admin/employees/:id   # super admin
+GET  /api/admin/affiliates · GET /api/admin/affiliates/:id · PUT /api/admin/affiliates/:id/active   # super admin
+GET  /api/admin/affiliates/invites · POST /api/admin/affiliates/invites · DELETE /api/admin/affiliates/invites/:id
+GET  /api/admin/road-alerts?status=live|places|hidden|expired&kind=&page= · PUT /api/admin/road-alerts/:id   # { hidden, reason }
 ```
+Admin login locks for 15 minutes after 5 wrong passwords. OTP: one send per 30 s, 5 per hour per phone; 5 wrong codes lock that phone for 15 minutes.
 
 ---
 

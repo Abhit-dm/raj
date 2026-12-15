@@ -105,7 +105,7 @@ export const FleetJobForm = () => {
         <Field label={t('job_title')} placeholder="Hyderabad → Pune, 25T load" value={f.title} onChange={(e) => set('title', e.target.value)} error={err('title')} maxLength={80} />
         <div>
           <p className="mb-2 text-[13px] font-semibold text-slate-600">{t('vehicle_type')}</p>
-          <div className="flex flex-wrap gap-2">{VEHICLE_TYPES.map(({ code, key }) => <Chip key={code} selected={f.vehicleType === code} onClick={() => set('vehicleType', code)}>{t(key)}</Chip>)}</div>
+          <div className="flex flex-wrap gap-2">{VEHICLE_TYPES.map(({ code, key, emoji }) => <Chip key={code} selected={f.vehicleType === code} onClick={() => set('vehicleType', code)} icon={<span className="text-[17px] leading-none" aria-hidden>{emoji}</span>}>{t(key)}</Chip>)}</div>
           {err('vehicleType') && <p className="mt-1.5 text-[13px] text-red-500">{err('vehicleType')}</p>}
         </div>
         <div>
@@ -186,7 +186,7 @@ export const FleetJobApplicants = () => {
         <JobCard job={job} right={<StatusPill status={job.status === 'OPEN' ? 'APPROVED' : 'EXPIRED'} label={t(`job_status_${job.status}` as TranslationKey)} />} />
         <p className="px-1 text-[17px] font-bold text-brand-navy">{t('applicants')} ({applicants.length})</p>
         {applicants.length === 0 ? <EmptyState icon={<BriefcaseBusiness className="h-9 w-9" />} title={t('no_applicants')} /> : applicants.map((a) => (
-          <div key={a.id} className="rounded-3xl bg-white p-4 shadow-card">
+          <div key={a.id} className="rounded-3xl glass glass-edge p-4 shadow-card">
             <button onClick={() => navigate(`/fleet/drivers/${a.driver.id}`)} className="flex w-full items-center gap-3 text-left">
               {a.driver.photoUrl ? <img src={fileUrl(a.driver.photoUrl)} alt="" className="h-14 w-14 rounded-2xl object-cover" />
                 : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-navy text-[20px] font-bold text-white">{a.driver.name.charAt(0)}</span>}

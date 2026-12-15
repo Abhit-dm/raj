@@ -151,7 +151,7 @@ export const EmploymentTask = () => {
         {d.employments.length === 0 ? (
           <EmptyState icon={<Building2 className="h-9 w-9" />} title={t('emp_empty')} />
         ) : d.employments.map((e) => (
-          <div key={e.id} className="flex items-start gap-3 rounded-3xl bg-white p-4 shadow-card">
+          <div key={e.id} className="flex items-start gap-3 rounded-3xl glass glass-edge p-4 shadow-card">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-orange/10 text-brand-orange"><Building2 className="h-5 w-5" /></span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-bold text-brand-navy">{e.companyName}</p>

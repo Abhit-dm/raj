@@ -1,12 +1,12 @@
 /* Sign-up, one screen per step:
    role → language → permissions → phone + OTP → name & date of birth → (drivers) work type + vehicles → home */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { format } from 'date-fns';
 import { Building2, CalendarClock, Camera, Check, FolderOpen, Images, MapPin, MessageSquare, Phone, Truck, UserRound } from 'lucide-react';
-import { AppShell, BottomAction, Btn, Chip, Field, OptionTile, ScreenTitle, StepProgress, TopBar } from '../../components/app/ui';
+import { AppShell, BottomAction, Btn, Field, OptionTile, ScreenTitle, StepProgress, TopBar } from '../../components/app/ui';
 import { SteeringWheel } from '../../components/app/Brand';
 import { useToast } from '../../components/ui/Toast';
 import { PhoneOtp } from './PhoneOtp';
@@ -17,6 +17,7 @@ import { authService, apiError } from '../../services/api';
 import { homePathFor, useAuthStore, type Role, type Session } from '../../store/authStore';
 import { VEHICLE_TYPES } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
+import { clearReferral, savedReferral } from '../../lib/referral';
 
 type Draft = {
   role: Role | null;
@@ -28,17 +29,20 @@ type Draft = {
   dateOfBirth: string;
   registrationType: 'DRIVER_ONLY' | 'DRIVER_WITH_VEHICLE';
   vehicleTypes: string[];
+  referralCode: string; // affiliate code from a share link or typed in
+  inviteToken: string;  // affiliates: the super admin's invite link
+  city: string;         // affiliates
   set: (p: Partial<Omit<Draft, 'set' | 'reset'>>) => void;
   reset: () => void;
 };
 
 const EMPTY = {
   role: null, permissions: null, phone: '', signupToken: '', firstName: '', lastName: '', dateOfBirth: '',
-  registrationType: 'DRIVER_ONLY' as const, vehicleTypes: [] as string[],
+  registrationType: 'DRIVER_ONLY' as const, vehicleTypes: [] as string[], referralCode: '', inviteToken: '', city: '',
 };
 
 /* Kept for this browser tab only, so a reload mid-sign-up doesn't lose answers */
-const useDraft = create<Draft>()(
+export const useSignupDraft = create<Draft>()(
   persist((set) => ({ ...EMPTY, set: (p) => set(p), reset: () => set(EMPTY) }), {
     name: 'rw-signup',
     storage: createJSONStorage(() => sessionStorage),
@@ -47,21 +51,25 @@ const useDraft = create<Draft>()(
 
 const STEPS = ['role', 'language', 'permissions', 'phone', 'details', 'work'] as const;
 type Step = (typeof STEPS)[number];
-/* Fleet owners don't pick driving work; drivers and "driver with fleet" do */
-const stepsFor = (role: Role | null): Step[] => (role === 'FLEET_OWNER' ? STEPS.filter((s) => s !== 'work') : [...STEPS]);
+/* Fleet owners don't pick driving work; drivers and "driver with fleet" do. Affiliates come from an invite link,
+   so they skip the role and permission steps. */
+const stepsFor = (role: Role | null): Step[] =>
+  role === 'AFFILIATE' ? ['language', 'phone', 'details']
+  : role === 'FLEET_OWNER' ? STEPS.filter((s) => s !== 'work') : [...STEPS];
+const createsAtDetails = (role: Role | null) => role === 'FLEET_OWNER' || role === 'AFFILIATE';
 
 export const SignupFlow = () => {
   const { step = 'role' } = useParams();
   const navigate = useNavigate();
   const t = useT();
-  const draft = useDraft();
+  const draft = useSignupDraft();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
   const steps = stepsFor(draft.role);
   const index = steps.indexOf(step as Step);
 
   if (isAuthenticated && user) return <Navigate to={homePathFor(user.role)} replace />;
-  if (index < 0) return <Navigate to="/signup/role" replace />;
+  if (index < 0) return <Navigate to={`/signup/${steps[0]}`} replace />;
   // Don't allow jumping ahead of what has been answered
   if (index > 0 && !draft.role) return <Navigate to="/signup/role" replace />;
   if (index > steps.indexOf('phone') && !draft.signupToken) return <Navigate to="/signup/phone" replace />;
@@ -74,7 +82,7 @@ export const SignupFlow = () => {
       <TopBar
         title={<span className="text-[14px] font-medium text-slate-500">{t('step_of', { n: index + 1, t: steps.length })}</span>}
         onBack={() => {
-          if (index === 0) navigate('/login', { replace: true });
+          if (index === 0) { if (draft.role === 'AFFILIATE') draft.reset(); navigate('/login', { replace: true }); }
           else if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1);
           else go(steps[index - 1]);
         }}
@@ -95,7 +103,7 @@ export const SignupFlow = () => {
 /* 1. Driver, fleet owner, or both: square boxes, Next underneath */
 const RoleStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
-  const { role, set } = useDraft();
+  const { role, set } = useSignupDraft();
   return (
     <>
       <ScreenTitle title={t('role_title')} sub={t('role_sub')} />
@@ -163,7 +171,7 @@ const FLEET_PERM_SUB: Partial<Record<PermKey, TranslationKey>> = {
 /* 3. Location, camera, files, gallery, phone, messages */
 const PermissionsStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
-  const { permissions, set, role } = useDraft();
+  const { permissions, set, role } = useSignupDraft();
   const [busy, setBusy] = useState(false);
 
   const allowAll = async () => {
@@ -180,7 +188,7 @@ const PermissionsStep = ({ onNext }: { onNext: () => void }) => {
   return (
     <>
       <ScreenTitle title={t('perm_title')} sub={t('perm_sub')} />
-      <div className="mx-5 divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white shadow-card">
+      <div className="mx-5 divide-y divide-slate-100 overflow-hidden rounded-3xl glass glass-edge shadow-card">
         {PERM_KEYS.map((k) => {
           const { icon: Icon, title, sub } = PERM_INFO[k];
           const fleetSub = role === 'FLEET_OWNER' ? FLEET_PERM_SUB[k] : undefined;
@@ -210,7 +218,7 @@ const PhoneStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
-  const draft = useDraft();
+  const draft = useSignupDraft();
   const setSession = useAuthStore((s) => s.setSession);
   const setLang = useLangStore((s) => s.setLang);
 
@@ -258,7 +266,7 @@ const useCreateAccount = () => {
   const t = useT();
   const toast = useToast();
   const navigate = useNavigate();
-  const draft = useDraft();
+  const draft = useSignupDraft();
   const lang = useLangStore((s) => s.lang);
   const setSession = useAuthStore((s) => s.setSession);
   const [busy, setBusy] = useState(false);
@@ -276,15 +284,21 @@ const useCreateAccount = () => {
         dateOfBirth: draft.dateOfBirth,
         registrationType: draft.registrationType,
         vehicleTypes: draft.vehicleTypes,
+        ...(draft.role === 'AFFILIATE'
+          ? { inviteToken: draft.inviteToken, city: draft.city }
+          : { referralCode: draft.referralCode || undefined }),
       });
       const session = res.data.data as Session;
       setSession(session);
       draft.reset();
+      clearReferral();
       navigate(homePathFor(session.user.role), { replace: true });
     } catch (e) {
-      const status = (e as { response?: { status?: number } })?.response?.status;
+      const r = (e as { response?: { status?: number; data?: { code?: string } } })?.response;
       toast.error(apiError(e, t('something_wrong')));
-      if (status === 401) { draft.set({ signupToken: '' }); navigate('/signup/phone', { replace: true }); }
+      if (r?.status === 401) { draft.set({ signupToken: '' }); navigate('/signup/phone', { replace: true }); }
+      // A wrong referral code is fixed on the details screen
+      if (r?.data?.code === 'REFERRAL') navigate('/signup/details', { replace: true });
     } finally {
       setBusy(false);
     }
@@ -295,7 +309,7 @@ const useCreateAccount = () => {
 /* 5. First name, last name, date of birth */
 const DetailsStep = ({ onNext }: { onNext: () => void }) => {
   const t = useT();
-  const draft = useDraft();
+  const draft = useSignupDraft();
   const { create, busy } = useCreateAccount();
   const [touched, setTouched] = useState(false);
 
@@ -308,10 +322,15 @@ const DetailsStep = ({ onNext }: { onNext: () => void }) => {
   // Under-18s are held with the exact date they can come back
   const hold = draft.dateOfBirth ? dobHold(draft.dateOfBirth) : null;
 
+  // Fill in the code from a referral link
+  useEffect(() => {
+    if (draft.role !== 'AFFILIATE' && !draft.referralCode && savedReferral()) draft.set({ referralCode: savedReferral() });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = () => {
     setTouched(true);
     if (!valid) return;
-    if (draft.role === 'FLEET_OWNER') void create();
+    if (createsAtDetails(draft.role)) void create();
     else onNext();
   };
 
@@ -322,6 +341,9 @@ const DetailsStep = ({ onNext }: { onNext: () => void }) => {
         <Field label={t('first_name')} autoComplete="given-name" value={draft.firstName} onChange={(e) => draft.set({ firstName: e.target.value })} error={touched ? errors.firstName : ''} autoFocus />
         <Field label={t('last_name')} autoComplete="family-name" value={draft.lastName} onChange={(e) => draft.set({ lastName: e.target.value })} error={touched ? errors.lastName : ''} />
         <Field label={t('dob')} type="date" max={new Date().toISOString().slice(0, 10)} min="1945-01-01" value={draft.dateOfBirth} onChange={(e) => draft.set({ dateOfBirth: e.target.value })} error={touched && !hold ? errors.dateOfBirth : ''} hint={t('dob_hint')} />
+        {draft.role === 'AFFILIATE'
+          ? <Field label={t('city')} value={draft.city} maxLength={60} onChange={(e) => draft.set({ city: e.target.value })} />
+          : <ReferralField value={draft.referralCode} onChange={(v) => draft.set({ referralCode: v })} />}
         {hold && (
           <div className="flex animate-slide-up gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
             <CalendarClock className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
@@ -334,16 +356,40 @@ const DetailsStep = ({ onNext }: { onNext: () => void }) => {
         )}
       </div>
       <BottomAction>
-        <Btn onClick={submit} loading={busy} disabled={!!hold}>{draft.role === 'FLEET_OWNER' ? t('create_account') : t('next')}</Btn>
+        <Btn onClick={submit} loading={busy} disabled={!!hold}>{createsAtDetails(draft.role) ? t('create_account') : t('next')}</Btn>
       </BottomAction>
     </>
+  );
+};
+
+/* Optional affiliate code. Checked as it is typed, so a mistake shows before the account is created. */
+const ReferralField = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => {
+  const t = useT();
+  const [state, setState] = useState<{ code: string; name: string | null } | null>(null);
+  const code = value.trim().toUpperCase();
+  useEffect(() => {
+    if (code.length < 6) { setState(null); return; }
+    let live = true;
+    const id = setTimeout(() => {
+      authService.checkReferral(code)
+        .then((r) => live && setState({ code, name: r.data.data.name as string }))
+        .catch(() => live && setState({ code, name: null }));
+    }, 400);
+    return () => { live = false; clearTimeout(id); };
+  }, [code]);
+  const checked = state?.code === code ? state : null;
+  return (
+    <Field label={t('referral_code')} value={value} maxLength={16} autoCapitalize="characters" placeholder="RWABC123"
+      onChange={(e) => onChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+      error={checked && !checked.name ? t('referral_invalid') : ''}
+      hint={checked?.name ? `✓ ${t('referred_by', { name: checked.name })}` : t('referral_hint')} />
   );
 };
 
 /* 6. Drivers: driver only / driver with vehicle, and which vehicles they can drive */
 const WorkStep = () => {
   const t = useT();
-  const draft = useDraft();
+  const draft = useSignupDraft();
   const { create, busy } = useCreateAccount();
   const toggle = (code: string) =>
     draft.set({ vehicleTypes: draft.vehicleTypes.includes(code) ? draft.vehicleTypes.filter((c) => c !== code) : [...draft.vehicleTypes, code] });
@@ -374,12 +420,20 @@ const WorkStep = () => {
         <h2 className="text-[18px] font-bold text-brand-navy">{t('fleet_title')}</h2>
         <p className="mt-0.5 text-[14px] text-slate-500">{t('fleet_sub')}</p>
       </div>
-      <div className="flex flex-wrap gap-2.5 px-5">
-        {VEHICLE_TYPES.map(({ code, icon: Icon, key }) => (
-          <Chip key={code} selected={draft.vehicleTypes.includes(code)} onClick={() => toggle(code)} icon={<Icon className={cn('h-[18px] w-[18px]', draft.vehicleTypes.includes(code) ? 'text-white' : 'text-brand-orange')} />}>
-            {t(key)}
-          </Chip>
-        ))}
+      {/* Picture tiles, so drivers who don't read well can still pick their vehicles */}
+      <div className="stagger grid grid-cols-3 gap-2.5 px-5">
+        {VEHICLE_TYPES.map(({ code, key, emoji, tint }) => {
+          const on = draft.vehicleTypes.includes(code);
+          return (
+            <button key={code} type="button" aria-pressed={on} onClick={() => toggle(code)}
+              className={cn('pressable relative flex flex-col items-center gap-1.5 rounded-3xl border-2 px-1.5 pb-3 pt-3.5 shadow-glass-sm transition-colors',
+                on ? 'border-brand-orange bg-brand-sand/90' : 'glass border-white/70')}>
+              {on && <span className="absolute right-2 top-2 grid h-5 w-5 animate-pop place-items-center rounded-full bg-brand-orange text-white"><Check className="h-3 w-3" strokeWidth={3.5} /></span>}
+              <span className={cn('grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br text-[34px] leading-none transition-transform', tint, on && 'scale-110')} aria-hidden>{emoji}</span>
+              <span className="text-center text-[13px] font-bold leading-tight text-brand-navy">{t(key)}</span>
+            </button>
+          );
+        })}
       </div>
 
       <BottomAction>

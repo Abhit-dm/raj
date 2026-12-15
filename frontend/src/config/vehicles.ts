@@ -2,20 +2,21 @@ import { Ambulance, Bus, Car, Caravan, Construction, Container, Forklift, Tracto
 import type { TranslationKey } from '../i18n';
 
 /* Must match VEHICLE_TYPES in backend/src/controllers/auth.controller.ts. Order agreed with the client (sprint 3). */
-export const VEHICLE_TYPES: { code: string; icon: LucideIcon; key: TranslationKey }[] = [
-  { code: 'TRUCK', icon: Truck, key: 'v_TRUCK' },
-  { code: 'LORRY', icon: Container, key: 'v_LORRY' },
-  { code: 'TRAILER', icon: Caravan, key: 'v_TRAILER' },
-  { code: 'TANKER', icon: Container, key: 'v_TANKER' },
-  { code: 'MINI_TRUCK', icon: Truck, key: 'v_MINI_TRUCK' },
-  { code: 'BUS', icon: Bus, key: 'v_BUS' },
-  { code: 'VAN', icon: Van, key: 'v_VAN' },
-  { code: 'CRANE', icon: Construction, key: 'v_CRANE' },
-  { code: 'TRACTOR', icon: Tractor, key: 'v_TRACTOR' },
-  { code: 'AMBULANCE', icon: Ambulance, key: 'v_AMBULANCE' },
-  { code: 'CAR', icon: Car, key: 'v_CAR' },
-  { code: 'AUTO', icon: Forklift, key: 'v_AUTO' },
+export const VEHICLE_TYPES: { code: string; icon: LucideIcon; key: TranslationKey; emoji: string; tint: string }[] = [
+  { code: 'TRUCK', icon: Truck, key: 'v_TRUCK', emoji: '🚚', tint: 'from-orange-100 to-amber-50' },
+  { code: 'LORRY', icon: Container, key: 'v_LORRY', emoji: '🚛', tint: 'from-sky-100 to-blue-50' },
+  { code: 'TRAILER', icon: Caravan, key: 'v_TRAILER', emoji: '🚛', tint: 'from-indigo-100 to-violet-50' },
+  { code: 'TANKER', icon: Container, key: 'v_TANKER', emoji: '🛢️', tint: 'from-slate-200 to-slate-50' },
+  { code: 'MINI_TRUCK', icon: Truck, key: 'v_MINI_TRUCK', emoji: '🛻', tint: 'from-lime-100 to-green-50' },
+  { code: 'BUS', icon: Bus, key: 'v_BUS', emoji: '🚌', tint: 'from-yellow-100 to-amber-50' },
+  { code: 'VAN', icon: Van, key: 'v_VAN', emoji: '🚐', tint: 'from-teal-100 to-emerald-50' },
+  { code: 'CRANE', icon: Construction, key: 'v_CRANE', emoji: '🏗️', tint: 'from-amber-100 to-yellow-50' },
+  { code: 'TRACTOR', icon: Tractor, key: 'v_TRACTOR', emoji: '🚜', tint: 'from-green-100 to-lime-50' },
+  { code: 'AMBULANCE', icon: Ambulance, key: 'v_AMBULANCE', emoji: '🚑', tint: 'from-rose-100 to-red-50' },
+  { code: 'CAR', icon: Car, key: 'v_CAR', emoji: '🚗', tint: 'from-red-100 to-orange-50' },
+  { code: 'AUTO', icon: Forklift, key: 'v_AUTO', emoji: '🛺', tint: 'from-yellow-100 to-lime-50' },
 ];
+export const vehicleEmoji = (code: string) => VEHICLE_TYPES.find((v) => v.code === code)?.emoji ?? '🚚';
 
 export const ROUTE_TYPES: { code: 'LOCAL' | 'INTERCITY' | 'INTERSTATE'; key: TranslationKey; subKey: TranslationKey }[] = [
   { code: 'LOCAL', key: 'route_LOCAL', subKey: 'route_LOCAL_sub' },

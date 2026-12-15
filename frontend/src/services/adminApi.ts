@@ -14,6 +14,7 @@ let refreshing: Promise<string> | null = null;
 const signOut = () => {
   localStorage.removeItem('adminToken');
   localStorage.removeItem('adminRefreshToken');
+  localStorage.removeItem('adminRole');
   if (window.location.pathname !== '/admin/login') window.location.href = '/admin/login';
 };
 
@@ -37,7 +38,9 @@ adminApi.interceptors.response.use(
         return Promise.reject(err);
       }
     }
-    if (err.response?.status === 401 || err.response?.status === 403) signOut();
+    // 403 with NO_SECTION / SUPER_ONLY means "not allowed here" for an employee: stay signed in
+    const code = err.response?.data?.code;
+    if (err.response?.status === 401 || (err.response?.status === 403 && code !== 'NO_SECTION' && code !== 'SUPER_ONLY')) signOut();
     return Promise.reject(err);
   },
 );
@@ -57,4 +60,29 @@ export const adminService = {
   updateFleetOwnerStatus: (id: string, status: string, rejectionReason?: string) => adminApi.put(`/admin/fleet-owners/${id}/status`, { status, rejectionReason }),
   getPayments: (params: { status?: string; method?: string }) => adminApi.get('/admin/payments', { params }),
   decidePayment: (id: string, decision: 'CONFIRM' | 'REJECT') => adminApi.put(`/admin/payments/${id}`, { decision }),
+  invoiceLink: (id: string) => adminApi.get(`/admin/payments/${id}/invoice`),
+  // v0.0.4 tools
+  editDriver: (id: string, data: object) => adminApi.put(`/admin/drivers/${id}`, data),
+  editFleetOwner: (id: string, data: object) => adminApi.put(`/admin/fleet-owners/${id}`, data),
+  setAccountActive: (userId: string, active: boolean, reason?: string) => adminApi.put(`/admin/accounts/${userId}/active`, { active, reason }),
+  getDuplicates: () => adminApi.get('/admin/duplicates'),
+  resolveDuplicate: (mobileNumber: string, keepDriverId: string) => adminApi.post('/admin/duplicates/resolve', { mobileNumber, keepDriverId }),
+  exportCsv: (kind: 'drivers' | 'fleet-owners' | 'payments') => adminApi.get(`/admin/export/${kind}`, { responseType: 'blob' }),
+  getAudit: (params: { entity?: string; action?: string; entityId?: string; page?: number }) => adminApi.get('/admin/audit', { params }),
+  // v0.0.4 part 2: staff, tasks, affiliates, road alerts
+  me: () => adminApi.get('/admin/me'),
+  getEmployees: () => adminApi.get('/admin/employees'),
+  createEmployee: (data: { name: string; email: string; password: string; sections: string[] }) => adminApi.post('/admin/employees', data),
+  updateEmployee: (id: string, data: { name?: string; sections?: string[]; isActive?: boolean; password?: string }) => adminApi.put(`/admin/employees/${id}`, data),
+  getTasks: (params: { status?: string; assignedTo?: string; mine?: '1' }) => adminApi.get('/admin/tasks', { params }),
+  createTask: (data: { title: string; details?: string; link?: string; priority?: string; dueAt?: string; assignedToId: string }) => adminApi.post('/admin/tasks', data),
+  updateTask: (id: string, data: { status?: string; note?: string; title?: string; details?: string; priority?: string; dueAt?: string | null }) => adminApi.put(`/admin/tasks/${id}`, data),
+  getAffiliates: () => adminApi.get('/admin/affiliates'),
+  getAffiliate: (id: string) => adminApi.get(`/admin/affiliates/${id}`),
+  setAffiliateActive: (id: string, isActive: boolean) => adminApi.put(`/admin/affiliates/${id}/active`, { isActive }),
+  getInvites: () => adminApi.get('/admin/affiliates/invites'),
+  createInvite: (data: { name?: string; phone?: string }) => adminApi.post('/admin/affiliates/invites', data),
+  revokeInvite: (id: string) => adminApi.delete(`/admin/affiliates/invites/${id}`),
+  getRoadAlerts: (params: { status?: string; kind?: string; page?: number }) => adminApi.get('/admin/road-alerts', { params }),
+  setRoadAlertHidden: (id: string, hidden: boolean, reason?: string) => adminApi.put(`/admin/road-alerts/${id}`, { hidden, reason }),
 };

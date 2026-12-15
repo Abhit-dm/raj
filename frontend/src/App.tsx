@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Capacitor } from '@capacitor/core';
 import { ToastProvider, useToast } from './components/ui/Toast';
@@ -8,6 +9,8 @@ import { useT } from './i18n';
 import { AppRoutes } from './routes/AppRoutes';
 import { BrandStyles } from './components/app/Brand';
 import { SplashIntro } from './components/app/SplashIntro';
+import { usePushNotifications } from './lib/push';
+import { ReferralCapture } from './lib/referral';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60, retry: 1, refetchOnWindowFocus: false } },
@@ -35,6 +38,12 @@ const BackButton = () => {
   return null;
 };
 
+/* Phone push notifications (off until Firebase is set up, see lib/push.ts) */
+const PushSetup = () => {
+  usePushNotifications();
+  return null;
+};
+
 function App() {
   const [splash, setSplash] = useState(shouldShowSplash);
   const done = useCallback(() => setSplash(false), []);
@@ -42,10 +51,15 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <BrandStyles />
-        <BrowserRouter>
-          <BackButton />
-          <AppRoutes />
-        </BrowserRouter>
+        {/* Animations follow the phone's "reduce motion" setting */}
+        <MotionConfig reducedMotion="user">
+          <BrowserRouter>
+            <BackButton />
+            <PushSetup />
+            <ReferralCapture />
+            <AppRoutes />
+          </BrowserRouter>
+        </MotionConfig>
         {splash && <SplashIntro onDone={done} />}
       </ToastProvider>
     </QueryClientProvider>

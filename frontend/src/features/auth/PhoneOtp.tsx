@@ -146,7 +146,7 @@ export const PhoneOtp = ({ onVerified, requireRegistered, onNotRegistered, initi
               <p className="text-[13px] text-slate-500">{t('otp_sent_to')}</p>
               <p className="text-[16px] font-bold text-brand-navy">+91 {phone.slice(0, 5)} {phone.slice(5)}</p>
             </div>
-            <button onClick={() => { setStage('phone'); setError(''); }} className="pressable flex items-center gap-1 rounded-full bg-white px-3 py-2 text-[13px] font-semibold text-brand-orange shadow-card">
+            <button onClick={() => { setStage('phone'); setError(''); }} className="pressable flex items-center gap-1 rounded-full glass glass-edge px-3 py-2 text-[13px] font-semibold text-brand-orange shadow-card">
               <Pencil className="h-3.5 w-3.5" /> {t('change_number')}
             </button>
           </div>
