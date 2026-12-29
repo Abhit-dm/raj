@@ -3,6 +3,7 @@ import { DriverController } from '../controllers/driver.controller';
 import { JobController } from '../controllers/job.controller';
 import { BookingController } from '../controllers/booking.controller';
 import { RoadAlertController } from '../controllers/roadAlert.controller';
+import { ManageController } from '../controllers/manage.controller';
 import { authenticate, requireRole } from '../middlewares/auth.middleware';
 import { DRIVER_ROLES } from '../lib/access';
 
@@ -39,5 +40,10 @@ router.get('/road-alerts', alerts.feed);
 router.post('/road-alerts', alerts.create);
 router.put('/road-alerts/:id/vote', alerts.vote);
 router.delete('/road-alerts/:id', alerts.remove);
+
+// Bills from the road and the driver's account with each owner they work for
+const books = new ManageController();
+router.get('/accounts', books.driverAccounts);
+router.post('/bills', books.driverAddBill);
 
 export default router;

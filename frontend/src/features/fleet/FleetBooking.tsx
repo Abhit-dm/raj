@@ -140,7 +140,7 @@ export const FleetBookDriver = () => {
   const navigate = useNavigate();
   const { data: fleet } = useFleet();
   const { data: d } = useQuery<Profile>({ queryKey: ['driver-profile', id], queryFn: () => fleetService.driverProfile(id).then((r) => r.data.data) });
-  const [form, setForm] = useState({ routeType: '', pickupLocation: '', dropLocation: '', startDate: new Date().toISOString().slice(0, 10), vehicleId: '', notes: '' });
+  const [form, setForm] = useState({ routeType: '', pickupLocation: '', dropLocation: '', startDate: new Date().toISOString().slice(0, 10), vehicleId: '', notes: '', payAmount: '' });
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
@@ -151,6 +151,7 @@ export const FleetBookDriver = () => {
     pickupLocation: form.pickupLocation.trim().length < 2 ? t('required') : '',
     dropLocation: form.routeType && form.routeType !== 'LOCAL' && !form.dropLocation.trim() ? t('required') : '',
     startDate: !form.startDate || form.startDate < new Date().toISOString().slice(0, 10) ? t('required') : '',
+    payAmount: !/^\d+$/.test(form.payAmount) || Number(form.payAmount) < 100 || Number(form.payAmount) > 1000000 ? t('book_pay_needed') : '',
   };
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -159,7 +160,7 @@ export const FleetBookDriver = () => {
     if (Object.values(errors).some(Boolean)) return;
     setBusy(true);
     try {
-      const res = await fleetService.book({ driverId: id, ...form, vehicleId: form.vehicleId || undefined, dropLocation: form.dropLocation || undefined, notes: form.notes || undefined, ...(dropPin && form.routeType !== 'LOCAL' ? { dropLat: dropPin.lat, dropLng: dropPin.lng } : {}) });
+      const res = await fleetService.book({ driverId: id, ...form, payAmount: Number(form.payAmount), vehicleId: form.vehicleId || undefined, dropLocation: form.dropLocation || undefined, notes: form.notes || undefined, ...(dropPin && form.routeType !== 'LOCAL' ? { dropLat: dropPin.lat, dropLng: dropPin.lng } : {}) });
       qc.invalidateQueries({ queryKey: ['fleet-trips'] });
       toast.success(t('request_sent'));
       navigate(`/fleet/trips/${res.data.data.id}`, { replace: true });
@@ -185,6 +186,7 @@ export const FleetBookDriver = () => {
         <Field label={t('drop')} value={form.dropLocation} onChange={(e) => set('dropLocation', e.target.value)} error={touched ? errors.dropLocation : ''} />
         {form.routeType && form.routeType !== 'LOCAL' && <PinPicker value={dropPin} onChange={setDropPin} label={t('drop_pin')} hint={t('drop_pin_hint')} />}
         <Field label={t('start_date')} type="date" min={new Date().toISOString().slice(0, 10)} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} error={touched ? errors.startDate : ''} />
+        <Field label={t('book_pay')} hint={t('book_pay_hint')} inputMode="numeric" lead="₹" value={form.payAmount} onChange={(e) => set('payAmount', e.target.value.replace(/\D/g, '').slice(0, 7))} error={touched ? errors.payAmount : ''} />
         {fleet && fleet.vehicles.length > 0 && (
           <SelectField label={t('choose_vehicle')} value={form.vehicleId} onChange={(v) => set('vehicleId', v)}
             options={fleet.vehicles.map((v) => ({ value: v.id, label: `${v.registrationNumber} · ${t(vehicleKey(v.vehicleType))}` }))} />

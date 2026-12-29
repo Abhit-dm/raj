@@ -2,6 +2,34 @@
 
 All notable changes to RajWorthman are recorded here.
 
+## [0.0.5] — 2026-12-29 · Sprint 5
+
+Owner management ("My business"), free for every fleet owner: driver bills with photo and owner approval, a driver ledger, pay terms, vehicle papers with reminders, trips, a month summary with Excel export, and staff logins for companies.
+
+### Added
+- **Booking pay.** `POST /api/fleet/bookings` requires `payAmount` (whole rupees, ₹100–₹10,00,000, `payType` PER_TRIP). The driver sees it before accepting. Bookings made from a job applicant copy the job's pay.
+- **Owner's driver list** (`FleetDriver`): drivers booked through the app join it on accept; owners add their own (manual) drivers by name and phone. Pay terms per driver: monthly, per trip or per day.
+- **Trips on the books** (`Trip`): app bookings create a trip on START and close it on END/RELEASE, adding the trip pay to the ledger once. Owners also add manual trips with freight, km and driver pay.
+- **Driver bills** (`Expense`): fuel, toll, repair, food, loading, challan, parking, other. Drivers send them from the live trip (or up to 3 days after) or from *My pay & bills*, with a photo; the owner accepts or rejects. Bills the owner or staff write in are accepted at once. Checks: same bill number, same photo (sha256), km lower than before, mileage below 75% of the vehicle's average.
+- **Driver ledger** (`LedgerEntry`): trip/day pay, salary, bills paid back, advances, payments, adjustments. Rows are never deleted; a reversal row points at the original. Duplicate salary/trip/bill rows are blocked by a unique `dedupeKey`.
+- **Salary run** per month for monthly drivers (adds each month once).
+- **Vehicle papers** (`FleetVehicleDocument`): insurance, permit, fitness, PUC, road tax, RC with expiry; reminders at 15 days, 3 days and on expiry (background jobs). Vehicle km and service-due km; odometer history (`VehicleOdometer`).
+- **Month summary**: spend by category, per vehicle (trips, km, litres, km/l, freight, driver pay, profit) and per driver; CSV for Excel (formula-safe).
+- **Company mode**: staff logins (`FleetStaff`, role `FLEET_STAFF`) as Manager or Accountant, up to 25 per owner; they sign in with OTP and land on `/staff`. Switching a login off signs it out at once.
+- Home screens: fleet home gets a *My business* strip (bills to approve, owed to drivers, this month, papers expiring); driver home gets *My pay & bills*. Profile rows for both.
+- Admin: per-vehicle **Verify / Ask to check** (`PUT /api/admin/fleet-vehicles/:id`), a *Vehicles waiting* list and count.
+
+### Changed
+- Employees see sidebar counts only for the sections they can open.
+- Deleting a road alert also deletes its photo from disk when no other alert uses it.
+- Driver home quick button *Dhaba & parking* is replaced by *My pay & bills* for approved drivers (places stay under Road alerts).
+
+### Removed
+- Empty sprint-1 tables `VehicleDocument`, `VehiclePhoto`, `DriverConsent`, `DriverPermission` (0 rows on live).
+
+### Database
+- Migration `20261229090000_sprint5_owner_management`.
+
 ## [0.0.4] — 2026-12-15 · Sprint 4
 
 Road alerts, affiliates, employee logins, a glass redesign, billing, automatic jobs, security hardening and admin tools.

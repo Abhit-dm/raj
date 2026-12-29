@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -35,9 +36,13 @@ const tooMany = (res: Response, seconds: number, error: string) => {
   res.status(429).json({ success: false, error, code: 'OTP_LIMIT', retryAfter: seconds });
 };
 
+const USER_PROFILES = {
+  driver: true, fleetOwner: true, affiliate: true,
+  fleetStaff: { include: { owner: { select: { firstName: true, lastName: true, companyName: true } } } },
+} satisfies Prisma.UserInclude;
 type UserWithProfiles = NonNullable<Awaited<ReturnType<typeof findUserWithProfiles>>>;
 const findUserWithProfiles = (where: { id: string } | { phone: string }) =>
-  prisma.user.findUnique({ where, include: { driver: true, fleetOwner: true, affiliate: true } });
+  prisma.user.findUnique({ where, include: USER_PROFILES });
 
 const publicUser = (user: UserWithProfiles) => ({
   id: user.id,
@@ -71,8 +76,16 @@ const affiliateSummary = (user: UserWithProfiles) => {
   return a ? { id: a.id, fullName: a.fullName, code: a.code, verificationStatus: a.isActive ? 'APPROVED' : 'REJECTED' } : null;
 };
 
+/* Company staff (manager / accountant): they work on their owner's books */
+const staffSummary = (user: UserWithProfiles) => {
+  const st = user.fleetStaff;
+  if (!st) return null;
+  const business = st.owner.companyName || `${st.owner.firstName} ${st.owner.lastName}`.trim();
+  return { id: st.id, fullName: st.name, firstName: st.name, mobileNumber: st.phone, verificationStatus: st.isActive ? 'APPROVED' : 'REJECTED', staffRole: st.role, business };
+};
+
 /* `profile` is the main profile (driver first); a "driver with fleet" account also gets `fleetProfile` */
-const publicProfile = (user: UserWithProfiles) => driverSummary(user) ?? fleetSummary(user) ?? affiliateSummary(user);
+const publicProfile = (user: UserWithProfiles) => driverSummary(user) ?? fleetSummary(user) ?? affiliateSummary(user) ?? staffSummary(user);
 
 const issueSession = async (user: UserWithProfiles) => {
   const accessToken = generateAccessToken({ userId: user.id, email: user.email ?? '', role: user.role });
@@ -150,6 +163,7 @@ export class AuthController {
       const user = await findUserWithProfiles({ phone });
       if (user) {
         if (!user.isActive || user.role === 'ADMIN' || user.role === 'EMPLOYEE') { res.status(403).json({ success: false, error: 'This account cannot sign in here' }); return; }
+        if (user.role === 'FLEET_STAFF') await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
         res.json({ success: true, data: { isNewUser: false, ...(await issueSession(user)) } });
         return;
       }
@@ -205,7 +219,7 @@ export class AuthController {
           if (claimed.count !== 1) throw Object.assign(new Error('invite used'), { code: 'INVITE_USED' });
           const u = await tx.user.create({
             data: { phone, role, language, permissions, affiliate: { create: { code, fullName: `${firstName} ${lastName}`, city } } },
-            include: { driver: true, fleetOwner: true, affiliate: true },
+            include: USER_PROFILES,
           });
           await tx.affiliateInvite.update({ where: { id: inv.invite.id }, data: { affiliateId: u.affiliate!.id } });
           return u;
@@ -233,7 +247,7 @@ export class AuthController {
           } : {}),
           ...(isFleet ? { fleetOwner: { create: { firstName, lastName, dateOfBirth: dob, mobileNumber: phone } } } : {}),
         },
-        include: { driver: true, fleetOwner: true, affiliate: true },
+        include: USER_PROFILES,
       });
       if (created.driver) {
         await prisma.notification.create({
@@ -275,7 +289,7 @@ export class AuthController {
     try {
       const { email, password } = req.body ?? {};
       if (!email || !password) { res.status(400).json({ success: false, error: 'Email and password required' }); return; }
-      const user = await prisma.user.findUnique({ where: { email }, include: { driver: true, fleetOwner: true, affiliate: true } });
+      const user = await prisma.user.findUnique({ where: { email }, include: USER_PROFILES });
       if (!user || !user.isActive || !user.passwordHash || user.role === 'ADMIN' || user.role === 'EMPLOYEE') {
         res.status(401).json({ success: false, error: 'Invalid credentials' }); return;
       }

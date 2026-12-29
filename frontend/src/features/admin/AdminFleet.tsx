@@ -30,7 +30,7 @@ export const AdminFleetOwnersPage = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-[24px] font-bold text-brand-navy">{status === 'pending' ? 'Fleet owners waiting approval' : 'Fleet owners'}</h1>
+          <h1 className="font-display text-[24px] font-bold text-brand-navy">{status === 'pending' ? 'Fleet owners waiting approval' : status === 'vehicles' ? 'Owners with vehicles to verify' : 'Fleet owners'}</h1>
           <p className="text-[14px] text-slate-500">{data.length} owner{data.length === 1 ? '' : 's'}</p>
         </div>
         <ExportButton kind="fleet-owners" />
@@ -79,6 +79,18 @@ export const AdminFleetOwnerDetail = () => {
   const [busy, setBusy] = useState(false);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['admin-fleet-owner', id] }), qc.invalidateQueries({ queryKey: ['admin-fleet'] })]);
   const { data: o, isLoading } = useQuery<OwnerDetail>({ queryKey: ['admin-fleet-owner', id], queryFn: () => adminService.getFleetOwner(id).then((r) => r.data.data) });
+
+  const [vehicleAsk, setVehicleAsk] = useState<string | null>(null);
+  const reviewVehicle = async (vehicleId: string, status: 'VERIFIED' | 'RESUBMISSION_REQUIRED', why?: string) => {
+    setBusy(true);
+    try {
+      await adminService.reviewFleetVehicle(vehicleId, status, why);
+      await refresh();
+      toast.success(status === 'VERIFIED' ? 'Vehicle verified' : 'Owner asked to check the vehicle');
+      setVehicleAsk(null); setReason('');
+    } catch (e) { toast.error(apiError(e)); }
+    finally { setBusy(false); }
+  };
 
   const setStatus = async (status: string, why?: string) => {
     setBusy(true);
@@ -140,9 +152,27 @@ export const AdminFleetOwnerDetail = () => {
               </div>
               <AdminStatus status={v.verificationStatus} />
             </div>
+            <div className="flex gap-2 border-t border-slate-100 px-4 py-3">
+              <button disabled={busy || v.verificationStatus === 'VERIFIED'} onClick={() => void reviewVehicle(v.id, 'VERIFIED')} className={cn(adminBtn, 'bg-emerald-500 text-white')}><Check className="h-4 w-4" /> Verify vehicle</button>
+              <button disabled={busy} onClick={() => { setVehicleAsk(v.id); setReason(''); }} className={cn(adminBtn, 'bg-slate-100 text-slate-700')}><RotateCcw className="h-4 w-4" /> Ask to check</button>
+            </div>
           </div>
         ))}
       </div>
+
+      {vehicleAsk && (
+        <div className="fixed inset-0 z-50 grid place-items-center p-4">
+          <button aria-label="Close" className="absolute inset-0 bg-black/50" onClick={() => setVehicleAsk(null)} />
+          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-[18px] font-bold text-brand-navy">What is wrong with this vehicle?</h3>
+            <textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (shown to the owner), e.g. RC photo is not clear" className={cn(adminInput, 'mt-4 h-auto py-3')} />
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setVehicleAsk(null)} className={cn(adminBtn, 'bg-slate-100')}>Cancel</button>
+              <button disabled={!reason.trim() || busy} onClick={() => void reviewVehicle(vehicleAsk, 'RESUBMISSION_REQUIRED', reason.trim())} className={cn(adminBtn, 'bg-brand-orange text-white')}>Send</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {ask && (
         <div className="fixed inset-0 z-50 grid place-items-center p-4">

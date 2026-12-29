@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ClipboardCheck, IndianRupee, FileClock, FileWarning, Handshake, History, ListTodo, LogOut, Menu, PhoneCall, TriangleAlert, UserCog, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
+import { BadgeCheck, Building2, ClipboardCheck, IndianRupee, FileClock, FileWarning, Handshake, History, ListTodo, LogOut, Menu, PhoneCall, TriangleAlert, Truck, UserCog, UserPlus, Users, UserX, X, Hourglass } from 'lucide-react';
 import { adminService } from '../../services/adminApi';
 import { SteeringWheel } from '../../components/app/Brand';
 import { cn } from '../../lib/utils';
@@ -11,7 +11,7 @@ export type AdminStats = {
   duplicates?: number;
   work: { openJobs: number; activeTrips: number };
   drivers: Record<'all' | 'incomplete' | 'completed' | 'rc_pending' | 'resubmission' | 'approved' | 'rejected', number>;
-  fleet: { total: number; pending: number; approved: number; vehicles: number; subscribers: number };
+  fleet: { total: number; pending: number; approved: number; vehicles: number; vehiclesPending: number; subscribers: number };
   roadAlerts?: { live: number; places: number };
   team?: { affiliates: number; employees: number };
 };
@@ -118,9 +118,11 @@ export const AdminLayout = () => {
           <div className="space-y-1">
             <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Fleet owners</p>
             <SideLink to="/admin/fleet-owners" icon={Building2} label="All fleet owners" count={stats?.fleet.total}
-              active={location.pathname.startsWith('/admin/fleet-owners') && !location.search.includes('pending')} onClick={close} />
+              active={location.pathname.startsWith('/admin/fleet-owners') && !location.search.includes('status=')} onClick={close} />
             <SideLink to="/admin/fleet-owners?status=pending" icon={FileClock} label="Waiting approval" count={stats?.fleet.pending}
               active={location.pathname === '/admin/fleet-owners' && location.search.includes('pending')} onClick={close} />
+            <SideLink to="/admin/fleet-owners?status=vehicles" icon={Truck} label="Vehicles waiting" count={stats?.fleet.vehiclesPending}
+              active={location.pathname === '/admin/fleet-owners' && location.search.includes('vehicles')} onClick={close} />
           </div>
         )}
         {can('payments') && (

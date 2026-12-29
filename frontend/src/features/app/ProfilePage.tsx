@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, Crown, FileText, Globe, Headphones, LogOut, Milestone, Phone, Share2, TriangleAlert, Truck, Users } from 'lucide-react';
+import { Bell, BookOpen, Crown, FileText, Globe, Headphones, LogOut, Milestone, Phone, Share2, TriangleAlert, Truck, UserCog, Users, Wallet } from 'lucide-react';
 import { ModeSwitch } from './AppLayout';
 import { ListRow, StatusPill } from '../../components/app/ui';
 import { SteeringWheel } from '../../components/app/Brand';
@@ -67,6 +67,7 @@ export const ProfilePage = () => {
             </>
           ) : isDriver ? (
             <>
+              <ListRow icon={<Wallet className="h-5 w-5" />} title={t('my_account')} onClick={() => navigate('/driver/account')} />
               <ListRow icon={<FileText className="h-5 w-5" />} title={t('documents_title')} onClick={() => navigate('/driver/documents')} />
               <ListRow icon={<TriangleAlert className="h-5 w-5" />} title={t('road_alerts')} onClick={() => navigate('/driver/alerts?tab=road')} />
               <ListRow icon={<Bell className="h-5 w-5" />} title={t('notifications')} onClick={() => navigate('/driver/alerts?tab=notifications')} />
@@ -74,6 +75,8 @@ export const ProfilePage = () => {
           ) : (
             <>
               <ListRow icon={<Truck className="h-5 w-5" />} title={t('my_fleet')} onClick={() => navigate('/fleet')} />
+              <ListRow icon={<BookOpen className="h-5 w-5" />} title={t('manage_title')} sub={t('m_free')} onClick={() => navigate('/fleet/manage')} />
+              <ListRow icon={<UserCog className="h-5 w-5" />} title={t('m_staff')} onClick={() => navigate('/fleet/manage/staff')} />
               <ListRow icon={<Milestone className="h-5 w-5" />} title={t('journey_title')} onClick={() => navigate('/fleet/journey')} />
               <ListRow icon={<Crown className="h-5 w-5" />} title={t('subscription')} onClick={() => navigate('/fleet/subscription')} />
               <ListRow icon={<Bell className="h-5 w-5" />} title={t('notifications')} onClick={() => navigate('/fleet/alerts')} />

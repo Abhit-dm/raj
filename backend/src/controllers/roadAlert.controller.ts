@@ -7,6 +7,7 @@
 import { Request, Response } from 'express';
 import { Prisma, type Booking, type Driver } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { removeRoadAlerts } from '../lib/jobs';
 import { ENGAGED_STATUSES, getDriverByUser, isOwnFileUrl, normalizeFileUrl, notify, str } from '../lib/access';
 import { angleBetween, bearing, distanceKm, readPoint, toSegment, type Pt } from '../lib/geo';
 
@@ -246,7 +247,7 @@ export class RoadAlertController {
   remove = async (req: Request, res: Response): Promise<void> => {
     const driver = await getDriverByUser(req.user!.userId);
     if (!driver) { bad(res, 'Driver profile not found', 404); return; }
-    const r = await prisma.roadAlert.deleteMany({ where: { id: String(req.params.id), driverId: driver.id } });
+    const r = await removeRoadAlerts({ id: String(req.params.id), driverId: driver.id });
     if (!r.count) { bad(res, 'Alert not found', 404); return; }
     res.json({ success: true });
   };

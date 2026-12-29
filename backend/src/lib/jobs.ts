@@ -1,7 +1,12 @@
 /* Background jobs, run inside the API process every 10 minutes (and a minute after start-up).
    One API process runs on the server (PM2 fork mode), so an in-process guard is enough to stop overlapping runs. */
+import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
+import fs from 'fs/promises';
+import path from 'path';
 import { notify } from './access';
+import { paperReminders } from './manage';
+import { config } from '../config';
 
 const EVERY_MS = 10 * 60e3;
 export const REQUEST_TTL_H = 24;
@@ -61,6 +66,24 @@ export const planExpiries = async (now = new Date()) => {
   return sent;
 };
 
+/* Deletes road alerts and their photo files (a photo is only removed when no other alert uses it) */
+export const removeRoadAlerts = async (where: Prisma.RoadAlertWhereInput) => {
+  const rows = await prisma.roadAlert.findMany({ where, select: { id: true, photoUrl: true } });
+  if (!rows.length) return { count: 0 };
+  const res = await prisma.roadAlert.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+  await deleteUploads(rows.map((r) => r.photoUrl));
+  return res;
+};
+export const deleteUploads = async (urls: (string | null)[]) => {
+  const dir = path.resolve(process.cwd(), config.uploadDir);
+  for (const url of new Set(urls)) {
+    const m = url ? /^\/uploads\/([A-Za-z0-9._-]+)$/.exec(url) : null;
+    if (!m) continue;
+    if (await prisma.roadAlert.count({ where: { photoUrl: url! } })) continue;
+    await fs.unlink(path.join(dir, m[1])).catch(() => {});
+  }
+};
+
 /* Old data that is no longer needed */
 export const ROAD_ALERTS_KEEP_DAYS = 30;
 export const cleanup = async (now = new Date()) => {
@@ -68,8 +91,8 @@ export const cleanup = async (now = new Date()) => {
     prisma.tripLocation.deleteMany({ where: { recordedAt: { lt: new Date(now.getTime() - TRIP_POINTS_KEEP_DAYS * 864e5) }, booking: { status: { not: 'IN_TRIP' } } } }),
     prisma.otpEvent.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 2 * 864e5) } } }),
     prisma.refreshToken.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { isRevoked: true, createdAt: { lt: new Date(now.getTime() - 7 * 864e5) } }] } }),
-    // Road alerts (not places) are kept 30 days after they end, for the admin's review, then removed
-    prisma.roadAlert.deleteMany({ where: { isPlace: false, expiresAt: { lt: new Date(now.getTime() - ROAD_ALERTS_KEEP_DAYS * 864e5) } } }),
+    // Road alerts (not places) are kept 30 days after they end, for the admin's review, then removed with their photos
+    removeRoadAlerts({ isPlace: false, expiresAt: { lt: new Date(now.getTime() - ROAD_ALERTS_KEEP_DAYS * 864e5) } }),
   ]);
   return { tripPoints: points.count, otpEvents: otp.count, refreshTokens: tokens.count, roadAlerts: alerts.count };
 };
@@ -83,9 +106,10 @@ export const runJobs = async () => {
       expiredRequests: await expireStaleRequests(),
       reminders: await planReminders(),
       expiries: await planExpiries(),
+      papers: await paperReminders(),
       cleaned: await cleanup(),
     };
-    const busy = result.expiredRequests || result.reminders || result.expiries || Object.values(result.cleaned).some(Boolean);
+    const busy = result.expiredRequests || result.reminders || result.expiries || result.papers || Object.values(result.cleaned).some(Boolean);
     if (busy) console.log(`[jobs] ${new Date().toISOString()} ${JSON.stringify(result)}`);
     return result;
   } catch (e) {

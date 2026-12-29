@@ -30,6 +30,9 @@ import { FleetJourney } from '../features/fleet/FleetJourney';
 import { AdminEmployeesPage, AdminTasksPage } from '../features/admin/AdminStaff';
 import { AdminAffiliateDetail, AdminAffiliatesPage } from '../features/admin/AdminAffiliates';
 import { AdminRoadAlertsPage } from '../features/admin/AdminRoadAlerts';
+import { ManageBills, ManageDriverAccount, ManageDrivers, ManageHome, ManageStaff, ManageTrips, ManageVehicle, ManageVehicles } from '../features/manage/ManagePages';
+import { StaffLayout, StaffProfile } from '../features/manage/StaffLayout';
+import { DriverAccount } from '../features/driver/DriverAccount';
 import { useAuthStore, useHomePath } from '../store/authStore';
 
 /* Old sprint-1 links (/dashboard, /register, ...) go to the right place */
@@ -57,6 +60,7 @@ export const AppRoutes = () => (
       <Route path="/driver/alerts" element={<DriverAlertsPage />} />
       <Route path="/driver/profile" element={<ProfilePage />} />
       <Route path="/driver/task/:task" element={<DriverTask />} />
+      <Route path="/driver/account" element={<DriverAccount />} />
     </Route>
 
     <Route element={<AppLayout app="fleet" />}>
@@ -74,6 +78,27 @@ export const AppRoutes = () => (
       <Route path="/fleet/journey" element={<FleetJourney />} />
       <Route path="/fleet/alerts" element={<AlertsPage />} />
       <Route path="/fleet/profile" element={<ProfilePage />} />
+      {/* The owner's books (free) */}
+      <Route path="/fleet/manage" element={<ManageHome />} />
+      <Route path="/fleet/manage/bills" element={<ManageBills />} />
+      <Route path="/fleet/manage/drivers" element={<ManageDrivers />} />
+      <Route path="/fleet/manage/drivers/:id" element={<ManageDriverAccount />} />
+      <Route path="/fleet/manage/vehicles" element={<ManageVehicles />} />
+      <Route path="/fleet/manage/vehicles/:id" element={<ManageVehicle />} />
+      <Route path="/fleet/manage/trips" element={<ManageTrips />} />
+      <Route path="/fleet/manage/staff" element={<ManageStaff />} />
+    </Route>
+
+    {/* Company staff (manager / accountant): the same books in their own app */}
+    <Route element={<StaffLayout />}>
+      <Route path="/staff" element={<ManageHome />} />
+      <Route path="/staff/bills" element={<ManageBills />} />
+      <Route path="/staff/drivers" element={<ManageDrivers />} />
+      <Route path="/staff/drivers/:id" element={<ManageDriverAccount />} />
+      <Route path="/staff/vehicles" element={<ManageVehicles />} />
+      <Route path="/staff/vehicles/:id" element={<ManageVehicle />} />
+      <Route path="/staff/trips" element={<ManageTrips />} />
+      <Route path="/staff/profile" element={<StaffProfile />} />
     </Route>
 
     <Route element={<PartnerLayout />}>

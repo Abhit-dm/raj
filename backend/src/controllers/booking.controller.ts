@@ -8,6 +8,7 @@ import { BookingStatus, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { readPoint } from '../lib/geo';
 import { expireStaleRequests } from '../lib/jobs'; // also runs every 10 minutes in the background
+import { finishTripFromBooking, linkBookedDriver, startTripFromBooking } from '../lib/manage';
 import {
   ENGAGED_STATUSES, ROUTE_TYPES, activeBookingForDriver, getDriverByUser, getOwnerByUser, hasActiveSubscription,
   isOwnFileUrl, maskPhone, normalizeFileUrl, notify, str,
@@ -51,7 +52,7 @@ const forDriver = (b: FullBooking) => ({
 });
 const strip = (b: FullBooking) => ({
   id: b.id, status: b.status, routeType: b.routeType, pickupLocation: b.pickupLocation, dropLocation: b.dropLocation,
-  dropLat: b.dropLat, dropLng: b.dropLng,
+  dropLat: b.dropLat, dropLng: b.dropLng, payAmount: b.payAmount, payType: b.payType,
   startDate: b.startDate, notes: b.notes, declineReason: b.declineReason,
   reportPhotoUrl: b.reportPhotoUrl, reportLat: b.reportLat, reportLng: b.reportLng, reportedAt: b.reportedAt,
   handoverApprovedAt: b.handoverApprovedAt, startedAt: b.startedAt, completedAt: b.completedAt, completedBy: b.completedBy,
@@ -86,6 +87,9 @@ export class BookingController {
       const drop = req.body?.dropLat != null && req.body?.dropLng != null ? readPoint(req.body.dropLat, req.body.dropLng) : null;
       if (req.body?.dropLat != null && !drop) { res.status(400).json({ success: false, error: 'The destination pin is outside India' }); return; }
       if (!ROUTE_TYPES.includes(routeType)) { res.status(400).json({ success: false, error: 'Choose a route type' }); return; }
+      // What the owner pays the driver for this trip, in rupees; the driver sees it before accepting
+      const payAmount = Number(req.body?.payAmount);
+      if (!Number.isInteger(payAmount) || payAmount < 100 || payAmount > 1000000) { res.status(400).json({ success: false, error: 'Enter what you will pay the driver for this trip (₹100 to ₹10,00,000)' }); return; }
       if (pickupLocation.length < 2) { res.status(400).json({ success: false, error: 'Enter where the driver should report' }); return; }
       if (Number.isNaN(startDate.getTime())) { res.status(400).json({ success: false, error: 'Choose the start date' }); return; }
       const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -100,10 +104,10 @@ export class BookingController {
       if (dup) { res.status(409).json({ success: false, error: 'You already sent this driver a request. Wait for the reply.' }); return; }
 
       const booking = await prisma.booking.create({
-        data: { ownerId: owner.id, driverId: driver.id, vehicleId, routeType, pickupLocation, dropLocation, startDate, notes, dropLat: drop?.lat ?? null, dropLng: drop?.lng ?? null },
+        data: { ownerId: owner.id, driverId: driver.id, vehicleId, routeType, pickupLocation, dropLocation, startDate, notes, dropLat: drop?.lat ?? null, dropLng: drop?.lng ?? null, payAmount, payType: 'PER_TRIP' },
         include: bookingInclude,
       });
-      notify({ driverId: driver.id }, 'New booking request', `${ownerLabel(owner)} wants to book you from ${pickupLocation}. Accept or decline within 24 hours.`, 'BOOKING', `/driver/trips/${booking.id}`);
+      notify({ driverId: driver.id }, 'New booking request', `${ownerLabel(owner)} wants to book you from ${pickupLocation} for ₹${payAmount.toLocaleString('en-IN')} per trip. Accept or decline within 24 hours.`, 'BOOKING', `/driver/trips/${booking.id}`);
       res.status(201).json({ success: true, data: forOwner(booking, true) });
     } catch (e) {
       console.error(e);
@@ -153,6 +157,7 @@ export class BookingController {
       } else if (action === 'RELEASE') {
         if (!isEngaged(b.status)) { res.status(409).json({ success: false, error: 'This driver is not engaged on this booking' }); return; }
         await prisma.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED', completedAt: new Date(), completedBy: 'OWNER' } });
+        await finishTripFromBooking(b.id, req.user!.userId);
         notify({ driverId: b.driverId }, 'Job completed', `${who} released you from the job. You are visible to other fleet owners again.`, 'BOOKING', `/driver/trips/${b.id}`);
       } else {
         res.status(400).json({ success: false, error: 'Unknown action' }); return;
@@ -221,6 +226,7 @@ export class BookingController {
         const engaged = await activeBookingForDriver(driver.id);
         if (engaged) { res.status(409).json({ success: false, error: 'Finish your current job before accepting another' }); return; }
         await prisma.booking.update({ where: { id: b.id }, data: { status: 'ACCEPTED' } });
+        await linkBookedDriver(b.id); // joins the owner's driver list with this pay
         notify({ fleetOwnerId: b.ownerId }, 'Driver accepted', `${name} accepted your booking. You can now call each other.`, 'BOOKING', `/fleet/trips/${b.id}`);
       } else if (action === 'DECLINE') {
         if (b.status !== 'REQUESTED') { res.status(409).json({ success: false, error: 'This request is no longer open' }); return; }
@@ -245,10 +251,12 @@ export class BookingController {
           data: { status: 'IN_TRIP', startedAt: new Date(), ...(pos ? { lastLat: pos.lat, lastLng: pos.lng, lastLocationAt: new Date() } : {}) },
         });
         if (pos) await prisma.tripLocation.create({ data: { bookingId: b.id, latitude: pos.lat, longitude: pos.lng } });
+        await startTripFromBooking(b.id);
         notify({ fleetOwnerId: b.ownerId }, 'Trip started', `${name} started the trip. Track the vehicle live in the app.`, 'BOOKING', `/fleet/trips/${b.id}`);
       } else if (action === 'END') {
         if (b.status !== 'IN_TRIP') { res.status(409).json({ success: false, error: 'The trip has not started' }); return; }
         await prisma.booking.update({ where: { id: b.id }, data: { status: 'COMPLETED', completedAt: new Date(), completedBy: 'DRIVER' } });
+        await finishTripFromBooking(b.id, req.user!.userId);
         notify({ fleetOwnerId: b.ownerId }, 'Trip ended', `${name} ended the trip. Please rate the driver.`, 'BOOKING', `/fleet/trips/${b.id}`);
       } else {
         res.status(400).json({ success: false, error: 'Unknown action' }); return;
