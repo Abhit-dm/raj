@@ -161,7 +161,9 @@ export const DriverHome = () => {
               ? { key: 'report', emoji: '📸', label: t('ra_report'), tone: 'from-brand-orange to-brand-ember', onClick: () => setPosting(true) }
               : { key: 'docs', emoji: '📄', label: t('nav_documents'), tone: 'from-sky-500 to-indigo-500', onClick: () => navigate('/driver/documents') },
             { key: 'road', emoji: '🚨', label: t('road_alerts'), tone: 'from-red-500 to-rose-600', onClick: () => navigate('/driver/alerts?tab=road'), n: feed?.alerts.length },
-            { key: 'places', emoji: '🍛', label: t('ra_tab_places'), tone: 'from-emerald-500 to-teal-600', onClick: () => navigate('/driver/alerts?tab=road&view=places') },
+            status === 'APPROVED'
+              ? { key: 'pay', emoji: '💰', label: t('my_account'), tone: 'from-emerald-500 to-teal-600', onClick: () => navigate('/driver/account') }
+              : { key: 'places', emoji: '🍛', label: t('ra_tab_places'), tone: 'from-emerald-500 to-teal-600', onClick: () => navigate('/driver/alerts?tab=road&view=places') },
             status === 'APPROVED'
               ? { key: 'docs', emoji: '📄', label: t('nav_documents'), tone: 'from-sky-500 to-indigo-500', onClick: () => navigate('/driver/documents') }
               : { key: 'notes', emoji: '🔔', label: t('my_notifications'), tone: 'from-violet-500 to-purple-600', onClick: () => navigate('/driver/alerts?tab=notifications') },

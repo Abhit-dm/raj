@@ -6,6 +6,7 @@ import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
 import { VEHICLE_TYPES } from './auth.controller';
 import { activatePayment } from './subscription.controller';
 import { adultFrom, isAdult, notify } from '../lib/access';
+import type { StaffSection } from '../lib/staff';
 
 const DOC_LABELS: Record<string, string> = {
   AADHAAR_CARD: 'Aadhaar card',
@@ -90,13 +91,13 @@ export class AdminController {
   };
 
   /* ── Counts for the sidebar and overview ── */
-  getStats = async (_req: Request, res: Response): Promise<void> => {
+  getStats = async (req: Request, res: Response): Promise<void> => {
     try {
       const keys = Object.keys(BUCKETS);
       const counts = await Promise.all(keys.map((k) => prisma.driver.count({ where: BUCKETS[k] })));
       const drivers = Object.fromEntries(keys.map((k, i) => [k, counts[i]]));
       const now = new Date();
-      const [fleetTotal, fleetPending, fleetApproved, fleetVehicles, subscribers, pendingCash, openJobs, activeTrips] = await Promise.all([
+      const [fleetTotal, fleetPending, fleetApproved, fleetVehicles, subscribers, pendingCash, openJobs, activeTrips, vehiclesPending] = await Promise.all([
         prisma.fleetOwner.count(),
         prisma.fleetOwner.count({ where: { verificationStatus: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
         prisma.fleetOwner.count({ where: { verificationStatus: 'APPROVED' } }),
@@ -105,6 +106,8 @@ export class AdminController {
         prisma.payment.count({ where: { method: 'CASH', status: 'PENDING' } }),
         prisma.jobPost.count({ where: { status: 'OPEN' } }),
         prisma.booking.count({ where: { status: { in: ['ACCEPTED', 'REPORTED', 'HANDOVER_APPROVED', 'IN_TRIP'] } } }),
+        // Vehicles of approved owners still waiting for their own check
+        prisma.fleetVehicle.count({ where: { verificationStatus: { in: ['PENDING', 'UNDER_REVIEW'] }, owner: { verificationStatus: 'APPROVED' } } }),
       ]);
       // Same rule as the duplicates page: more than one active account, or none signs in with the number
       const [{ n: duplicates }] = await prisma.$queryRaw<{ n: number }[]>`
@@ -120,18 +123,22 @@ export class AdminController {
         prisma.affiliate.count(),
         prisma.user.count({ where: { role: 'EMPLOYEE', isActive: true } }),
       ]);
+      // An employee only sees the numbers of the sections they may open
+      const may = (sec: StaffSection) => !!req.staff?.sections.includes(sec);
+      const zero = <T extends Record<string, number>>(o: T): T => Object.fromEntries(Object.keys(o).map((k) => [k, 0])) as T;
+      const driverCounts = may('drivers') ? drivers : zero(drivers);
       res.json({
         success: true,
         data: {
-          duplicates,
-          roadAlerts: { live: liveAlerts, places },
-          team: { affiliates, employees },
-          drivers,
-          fleet: { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles, subscribers },
-          payments: { pendingCash },
-          work: { openJobs, activeTrips },
+          duplicates: may('drivers') ? duplicates : 0,
+          roadAlerts: may('alerts') ? { live: liveAlerts, places } : { live: 0, places: 0 },
+          team: req.staff?.isSuper ? { affiliates, employees } : { affiliates: 0, employees: 0 },
+          drivers: driverCounts,
+          fleet: may('fleet') ? { total: fleetTotal, pending: fleetPending, approved: fleetApproved, vehicles: fleetVehicles, subscribers, vehiclesPending } : { total: 0, pending: 0, approved: 0, vehicles: 0, subscribers: 0, vehiclesPending: 0 },
+          payments: { pendingCash: may('payments') ? pendingCash : 0 },
+          work: may('fleet') || may('drivers') ? { openJobs, activeTrips } : { openJobs: 0, activeTrips: 0 },
           // kept for the sprint 1 screens
-          total: drivers.all, submitted: drivers.completed, approved: drivers.approved, rejected: drivers.rejected,
+          total: driverCounts.all, submitted: driverCounts.completed, approved: driverCounts.approved, rejected: driverCounts.rejected,
         },
       });
     } catch { res.status(500).json({ success: false, error: 'Failed to fetch stats' }); }
@@ -312,7 +319,8 @@ export class AdminController {
     try {
       const { status, search } = req.query as Record<string, string>;
       const where: Prisma.FleetOwnerWhereInput = {};
-      if (status === 'pending') where.verificationStatus = { in: ['SUBMITTED', 'UNDER_REVIEW'] };
+      if (status === 'vehicles') where.vehicles = { some: { verificationStatus: { in: ['PENDING', 'UNDER_REVIEW'] } } };
+      else if (status === 'pending') where.verificationStatus = { in: ['SUBMITTED', 'UNDER_REVIEW'] };
       else if (status) where.verificationStatus = status as Prisma.EnumVerificationStatusFilter['equals'];
       if (search) {
         where.OR = [
@@ -324,7 +332,7 @@ export class AdminController {
       }
       const owners = await prisma.fleetOwner.findMany({
         where, orderBy: { createdAt: 'desc' }, take: 200,
-        include: { _count: { select: { vehicles: true } }, user: { select: { isActive: true } } },
+        include: { _count: { select: { vehicles: true } }, vehicles: { where: { verificationStatus: { in: ['PENDING', 'UNDER_REVIEW'] } }, select: { id: true } }, user: { select: { isActive: true } } },
       });
       res.json({ success: true, data: owners });
     } catch { res.status(500).json({ success: false, error: 'Failed to fetch fleet owners' }); }
@@ -365,6 +373,29 @@ export class AdminController {
       });
       res.json({ success: true, data: owner });
     } catch { res.status(500).json({ success: false, error: 'Failed to update status' }); }
+  };
+
+  /* One vehicle at a time: vehicles added after the owner was approved stay PENDING until checked here */
+  reviewFleetVehicle = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const { status, reason } = req.body ?? {};
+      if (!['VERIFIED', 'RESUBMISSION_REQUIRED'].includes(status)) { res.status(400).json({ success: false, error: 'Invalid status' }); return; }
+      const why = String(reason ?? '').trim().slice(0, 300);
+      if (status === 'RESUBMISSION_REQUIRED' && !why) { res.status(400).json({ success: false, error: 'Tell the owner what is wrong with the vehicle' }); return; }
+      const v = await prisma.fleetVehicle.findUnique({ where: { id: String(req.params.id) } });
+      if (!v) { res.status(404).json({ success: false, error: 'Vehicle not found' }); return; }
+      const vehicle = await prisma.fleetVehicle.update({ where: { id: v.id }, data: { verificationStatus: status } });
+      await notify(
+        { fleetOwnerId: v.ownerId },
+        status === 'VERIFIED' ? `${v.registrationNumber} verified` : `Check ${v.registrationNumber} again`,
+        status === 'VERIFIED' ? 'Your vehicle details and photos have been accepted.' : `${why} Remove the vehicle and add it again with the right details.`,
+        'VEHICLE', '/fleet',
+      );
+      await prisma.auditLog.create({
+        data: { userId: req.user!.userId, action: `FLEET_VEHICLE_${status}`, entity: 'FleetVehicle', entityId: v.id, metadata: { reason: why || null, ownerId: v.ownerId }, ipAddress: req.ip },
+      });
+      res.json({ success: true, data: vehicle });
+    } catch { res.status(500).json({ success: false, error: 'Failed to update vehicle' }); }
   };
 
   /* ── Payments: cash collected offline is confirmed here ── */

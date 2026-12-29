@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, formatDistanceToNow } from 'date-fns';
-import { BadgeCheck, CalendarDays, Camera, CheckCircle2, Hourglass, MapPin, Navigation, Phone, Route as RouteIcon, Truck, X } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Camera, CheckCircle2, Hourglass, IndianRupee, MapPin, Navigation, Phone, Receipt, Route as RouteIcon, Truck, Wallet, X } from 'lucide-react';
 import { Btn, EmptyState, ScreenTitle, Sheet, Spinner, StatusPill, TopBar } from '../../components/app/ui';
 import { PhotoPicker } from '../../components/app/PhotoPicker';
 import { useToast } from '../../components/ui/Toast';
@@ -13,10 +13,12 @@ import { uploadDocument } from '../../services/cloudinary';
 import { getPosition } from '../../lib/device';
 import { routeKey, vehicleKey } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
+import { BillSheet } from '../manage/shared';
 
 export type BookingStatus = 'REQUESTED' | 'DECLINED' | 'CANCELLED' | 'ACCEPTED' | 'REPORTED' | 'HANDOVER_APPROVED' | 'IN_TRIP' | 'COMPLETED';
 type BookingBase = {
   id: string; status: BookingStatus; routeType: string; pickupLocation: string; dropLocation?: string | null; startDate: string;
+  payAmount?: number | null; payType?: string | null;
   notes?: string | null; declineReason?: string | null; reportPhotoUrl?: string | null; reportedAt?: string | null;
   handoverApprovedAt?: string | null; startedAt?: string | null; completedAt?: string | null; completedBy?: string | null;
   lastLat?: number | null; lastLng?: number | null; lastLocationAt?: string | null; createdAt: string;
@@ -74,6 +76,9 @@ export const TripFacts = ({ b }: { b: BookingBase }) => {
       {b.dropLocation && <p className="flex items-start gap-2.5"><Navigation className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" /><span><b>{t('drop')}:</b> {b.dropLocation}</span></p>}
       <p className="flex items-center gap-2.5"><CalendarDays className="h-4 w-4 shrink-0 text-brand-orange" />{format(new Date(b.startDate), 'EEE, d MMM yyyy')}</p>
       <p className="flex items-center gap-2.5"><RouteIcon className="h-4 w-4 shrink-0 text-brand-orange" />{t(routeKey(b.routeType))}</p>
+      {b.payAmount != null && (
+        <p className="flex items-center gap-2.5 font-bold text-emerald-700"><IndianRupee className="h-4 w-4 shrink-0 text-brand-orange" />{t('trip_pay_label')}: ₹{b.payAmount.toLocaleString('en-IN')} {t(b.payType === 'PER_DAY' ? 'm_per_PER_DAY' : b.payType === 'PER_MONTH' ? 'm_per_MONTHLY' : 'm_per_PER_TRIP')}</p>
+      )}
       {b.vehicle && (
         <p className="flex items-center gap-2.5"><Truck className="h-4 w-4 shrink-0 text-brand-orange" />{b.vehicle.registrationNumber} · {t(vehicleKey(b.vehicle.vehicleType))} · {b.vehicle.manufacturer} {b.vehicle.model}</p>
       )}
@@ -174,6 +179,8 @@ export const DriverTripDetail = () => {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [busyReport, setBusyReport] = useState(false);
+  const [billOpen, setBillOpen] = useState(false);
+  const navigate = useNavigate();
 
   const { data: b, isLoading } = useQuery<DriverBooking>({
     queryKey: ['driver-trip', id],
@@ -266,6 +273,13 @@ export const DriverTripDetail = () => {
             <Btn variant="dark" onClick={() => setConfirmEnd(true)}>{t('end_trip')}</Btn>
           </>
         )}
+        {/* Bills from the road: fuel, toll, repair... go to the owner with a photo */}
+        {(engaged || (b.status === 'COMPLETED' && b.completedAt && Date.now() - new Date(b.completedAt).getTime() < 3 * 864e5)) && (
+          <div className="grid grid-cols-2 gap-3">
+            <Btn variant="outline" onClick={() => setBillOpen(true)}><Receipt className="h-5 w-5" /> {t('m_add_bill')}</Btn>
+            <Btn variant="outline" onClick={() => navigate('/driver/account')}><Wallet className="h-5 w-5" /> {t('my_account')}</Btn>
+          </div>
+        )}
         {(b.status === 'DECLINED' || b.status === 'CANCELLED') && b.declineReason && (
           <p className="rounded-2xl bg-slate-100 p-3 text-[13.5px] text-slate-600">{b.declineReason}</p>
         )}
@@ -283,6 +297,8 @@ export const DriverTripDetail = () => {
       </div>
 
       <PhotoPicker open={picking} onClose={() => setPicking(false)} allowPdf={false} title={t('report_at_vehicle')} onFile={(f) => void report(f)} />
+      <BillSheet open={billOpen} onClose={() => setBillOpen(false)} driverMode target={{ fixedVehicleId: b.vehicle?.id ?? null }}
+        send={(d) => driverService.addBill({ ...d, bookingId: b.id })} onSaved={() => void qc.invalidateQueries({ queryKey: ['driver-accounts'] })} />
 
       <Sheet open={confirmEnd} onClose={() => setConfirmEnd(false)} title={t('confirm_end')}>
         <div className="grid grid-cols-2 gap-3">

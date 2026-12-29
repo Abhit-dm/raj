@@ -26,7 +26,7 @@ export const useBackClose = (open: boolean, close: Handler) => {
 };
 
 /* Screens where back means "leave the app" */
-const EXIT_ROOTS = ['/', '/login', '/driver', '/fleet', '/admin/drivers'];
+const EXIT_ROOTS = ['/', '/login', '/driver', '/fleet', '/staff', '/admin/drivers'];
 
 /* Where to go when there is no history to go back to */
 const LIST_SCREENS = ['/driver/jobs', '/driver/trips', '/driver/documents', '/driver/alerts', '/driver/profile',
@@ -35,6 +35,12 @@ const LIST_SCREENS = ['/driver/jobs', '/driver/trips', '/driver/documents', '/dr
 export const parentOf = (path: string): string => {
   const p = path.replace(/\/+$/, '') || '/';
   if (p.startsWith('/signup')) return '/login';
+  // The owner's books (/fleet/manage/...) and the staff app (/staff/...): a detail goes to its list, a list to the books home
+  for (const base of ['/fleet/manage', '/staff']) {
+    if (!p.startsWith(base + '/')) continue;
+    const parts = p.slice(base.length).split('/').filter(Boolean);
+    return parts.length > 1 ? `${base}/${parts[0]}` : base;
+  }
   for (const app of ['/driver', '/fleet']) {
     if (!p.startsWith(app + '/')) continue;
     const list = p.split('/').slice(0, 3).join('/'); // e.g. /driver/trips/abc -> /driver/trips

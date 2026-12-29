@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { VEHICLE_TYPES } from './auth.controller';
+import { linkBookedDriver } from '../lib/manage';
 import {
   ROUTE_TYPES, activeBookingForDriver, getDriverByUser, getOwnerByUser, hasActiveSubscription, maskPhone, notify, str,
 } from '../lib/access';
@@ -149,12 +150,13 @@ export class JobController {
           data: {
             ownerId: owner.id, driverId: app.driverId, jobId: app.jobId, routeType: app.job.routeType,
             pickupLocation: app.job.fromLocation, dropLocation: app.job.toLocation, startDate: app.job.startDate,
-            notes: app.job.title, status: 'ACCEPTED',
+            notes: app.job.title, status: 'ACCEPTED', payAmount: app.job.payAmount, payType: app.job.payType,
           },
         });
         if (hired + 1 >= app.job.driversNeeded) await tx.jobPost.update({ where: { id: app.jobId }, data: { status: 'CLOSED' } });
         return b;
       });
+      await linkBookedDriver(booking.id); // the hired driver joins the owner's driver list with the job's pay
       notify({ driverId: app.driverId }, 'You are hired!', `${ownerLabel(owner)} accepted you for "${app.job.title}". Open the trip to see details.`, 'JOB', `/driver/trips/${booking.id}`);
       res.json({ success: true, data: { status: 'ACCEPTED', bookingId: booking.id } });
     } catch (e) {

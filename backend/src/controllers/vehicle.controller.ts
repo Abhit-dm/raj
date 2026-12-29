@@ -45,7 +45,6 @@ export class VehicleController {
       if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
       const vehicles = await prisma.vehicle.findMany({
         where: { driverId: user.driver.id },
-        include: { documents: true, photos: true },
       });
       res.json({ success: true, data: vehicles });
     } catch {
@@ -59,7 +58,6 @@ export class VehicleController {
       if (!user?.driver) { res.status(404).json({ success: false, error: 'Driver not found' }); return; }
       const vehicle = await prisma.vehicle.findFirst({
         where: { id: String(req.params.id), driverId: user.driver.id },
-        include: { documents: true, photos: true },
       });
       if (!vehicle) { res.status(404).json({ success: false, error: 'Vehicle not found' }); return; }
       res.json({ success: true, data: vehicle });

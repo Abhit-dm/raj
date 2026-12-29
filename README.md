@@ -277,6 +277,9 @@ Every in-app notification is then also sent as a push on the `rajworthman_alerts
 | `/fleet/jobs[/new\|/:id]` | Job posts, post a job, applicants |
 | `/fleet/trips[/:id]` | Bookings, live trip map, handover, release, rating |
 | `/fleet/subscription` | Plan, payment (PhonePe / cash), history |
+| `/fleet/manage[/bills\|/drivers[/:id]\|/vehicles[/:id]\|/trips\|/staff]` | My business (free): month summary, bills to approve, driver ledger, vehicle papers, trips, staff logins |
+| `/driver/account` | Driver: pay and bills with each owner |
+| `/staff[/bills\|/drivers\|/vehicles\|/trips\|/profile]` | Staff login (manager / accountant) for one owner's books |
 | `/driver/jobs`, `/driver/trips[/:id]` | Open jobs and applications; booking requests and trips |
 | `/admin/payments` | Confirm cash payments |
 | `/admin/login` | Admin login (email + password) |
@@ -371,6 +374,30 @@ GET  /api/invoices/:id.pdf?t=<token>[&download=1]   # the invoice / receipt PDF
 POST /api/payments/phonepe/webhook        # PhonePe server callback
 ```
 Without an active subscription, driver phone numbers come back masked to the last 3 digits.
+
+### Owner management (v0.0.5, free for every fleet owner)
+Owner JWT, or a staff JWT (`FLEET_STAFF`). OWNER: everything; MANAGER: money + fleet; ACCOUNTANT: money only. 403 `NO_PERMISSION` otherwise.
+Money is in paise. Ledger sign: + means the owner owes the driver. Nothing is deleted: entries are reversed.
+```
+GET  /api/manage/me · /api/manage/overview · /api/manage/summary?month=YYYY-MM · /api/manage/summary.csv?month=
+GET  /api/manage/drivers · POST /api/manage/drivers        # { name, phone, payType: MONTHLY|PER_TRIP|PER_DAY, pay (₹) }
+GET  /api/manage/drivers/:id · PUT /api/manage/drivers/:id  # { name?, payType?, pay?, isActive?, notes? }
+POST /api/manage/drivers/:id/entries                       # { kind: ADVANCE|PAYMENT|ADJUSTMENT, amount, note, direction? }
+POST /api/manage/entries/:id/reverse                       # { reason }
+POST /api/manage/salaries                                  # { month } one SALARY row per monthly driver, never twice
+GET  /api/manage/bills?status=&flagged=1&driverId=&vehicleId=&month=&page=
+POST /api/manage/bills                                     # owner/staff bill, accepted at once
+PUT  /api/manage/bills/:id                                 # { action: ACCEPT | REJECT, reason }
+POST /api/manage/bills/:id/reverse                         # { reason }
+GET  /api/manage/vehicles · GET/PUT /api/manage/vehicles/:id   # { currentKm, serviceDueKm }
+PUT  /api/manage/vehicles/:id/papers/:type · DELETE …      # INSURANCE|PERMIT|FITNESS|PUC|ROAD_TAX|RC { expiryDate, number?, fileUrl? }
+GET  /api/manage/trips · POST /api/manage/trips · PUT /api/manage/trips/:id   # { action: FREIGHT | COMPLETE | CANCEL }
+GET  /api/manage/staff · POST /api/manage/staff · PUT /api/manage/staff/:id    # owner only
+GET  /api/drivers/accounts                                 # driver: balance, entries and bills per owner
+POST /api/drivers/bills                                    # driver: { bookingId | fleetDriverId, category, amount, slipUrl, litres?, odometerKm?, … }
+```
+Bills are flagged `DUPLICATE_BILL`, `DUPLICATE_PHOTO`, `ODOMETER_BACK` or `LOW_MILEAGE` (below 75% of the vehicle's average after 3 fills).
+`POST /api/fleet/bookings` now needs `payAmount` (whole ₹100–₹10,00,000, per trip).
 
 ### Notifications (drivers and fleet owners)
 ```

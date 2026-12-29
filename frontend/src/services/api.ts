@@ -100,6 +100,8 @@ export const partnerService = {
 };
 
 export const driverService = {
+  accounts: () => api.get('/drivers/accounts'),
+  addBill: (data: object) => api.post('/drivers/bills', data),
   getMe: () => api.get('/drivers/me'),
   updateProfile: (data: { preferredRoutes?: string[]; badgeNumber?: string; badgeExpiry?: string | null }) => api.put('/drivers/me/profile', data),
   setCurrentRoute: (route: string | null) => api.put('/drivers/me/route', { route }),
@@ -164,6 +166,36 @@ export const fleetService = {
   updateBilling: (data: { companyName?: string; gstin?: string; billingAddress?: string; city?: string; state?: string }) => api.put('/fleet/subscription/billing', data),
   invoiceLink: (paymentId: string) => api.get(`/fleet/subscription/payments/${paymentId}/invoice`),
   journey: () => api.get('/fleet/journey'),
+};
+
+/* Owner management (free): the owner's books, also used by their manager / accountant logins */
+export const manageService = {
+  me: () => api.get('/manage/me'),
+  overview: () => api.get('/manage/overview'),
+  summary: (month?: string) => api.get('/manage/summary', { params: { month } }),
+  summaryCsv: (month?: string) => api.get('/manage/summary.csv', { params: { month }, responseType: 'blob' }),
+  drivers: () => api.get('/manage/drivers'),
+  driver: (id: string) => api.get(`/manage/drivers/${id}`),
+  addDriver: (data: object) => api.post('/manage/drivers', data),
+  updateDriver: (id: string, data: object) => api.put(`/manage/drivers/${id}`, data),
+  addEntry: (id: string, data: { kind: string; amount: string | number; note?: string; direction?: string }) => api.post(`/manage/drivers/${id}/entries`, data),
+  reverseEntry: (id: string, reason: string) => api.post(`/manage/entries/${id}/reverse`, { reason }),
+  runSalaries: (month: string) => api.post('/manage/salaries', { month }),
+  bills: (params: { status?: string; flagged?: string; driverId?: string; vehicleId?: string; month?: string; page?: number }) => api.get('/manage/bills', { params }),
+  addBill: (data: object) => api.post('/manage/bills', data),
+  reviewBill: (id: string, action: 'ACCEPT' | 'REJECT', reason?: string) => api.put(`/manage/bills/${id}`, { action, reason }),
+  reverseBill: (id: string, reason: string) => api.post(`/manage/bills/${id}/reverse`, { reason }),
+  vehicles: () => api.get('/manage/vehicles'),
+  vehicle: (id: string, month?: string) => api.get(`/manage/vehicles/${id}`, { params: { month } }),
+  updateVehicle: (id: string, data: { currentKm?: string | number; serviceDueKm?: string | number | null }) => api.put(`/manage/vehicles/${id}`, data),
+  savePaper: (id: string, type: string, data: { number?: string; expiryDate: string; fileUrl?: string | null }) => api.put(`/manage/vehicles/${id}/papers/${type}`, data),
+  deletePaper: (id: string, type: string) => api.delete(`/manage/vehicles/${id}/papers/${type}`),
+  trips: (params: { status?: string; month?: string }) => api.get('/manage/trips', { params }),
+  addTrip: (data: object) => api.post('/manage/trips', data),
+  updateTrip: (id: string, data: object) => api.put(`/manage/trips/${id}`, data),
+  staff: () => api.get('/manage/staff'),
+  addStaff: (data: { name: string; phone: string; role: string }) => api.post('/manage/staff', data),
+  updateStaff: (id: string, data: { role?: string; isActive?: boolean }) => api.put(`/manage/staff/${id}`, data),
 };
 
 /* 402 from the API means the action needs the fleet subscription */

@@ -95,7 +95,7 @@ cd /var/www/rajworthman.abhitcare.cloud/app/backend
 npx prisma migrate deploy
 ```
 
-**Option B: plain SQL.** `deploy/schema.sql` creates all 15 tables, the enums and the indexes:
+**Option B: plain SQL.** `deploy/schema.sql` creates all 36 tables, the enums and the indexes:
 
 ```bash
 psql "postgresql://rajworthman:CHANGE_ME_STRONG_DB_PASSWORD@localhost:5432/rajworthman_db" -f deploy/schema.sql
@@ -246,10 +246,10 @@ Log: `/var/log/rajworthman-deploy.log`. To deploy by hand on the server, run the
 The APK is not in git. To publish a new one, upload it before pushing the version bump:
 
 ```bash
-scp release/RajWorthman-v0.0.4.apk root@187.77.178.120:/root/rw-deploy/
+scp release/RajWorthman-v0.0.5.apk root@187.77.178.120:/root/rw-deploy/
 ```
 
-The deploy of version 0.0.4 copies it into `data/downloads/` and makes it `RajWorthman-latest.apk`.
+The deploy of version 0.0.5 copies it into `data/downloads/` and makes it `RajWorthman-latest.apk`.
 
 ## 7. Moving to another server
 

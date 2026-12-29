@@ -50,6 +50,7 @@ router.get('/fleet-owners', fleet, ctrl.getFleetOwners);
 router.get('/fleet-owners/:id', fleet, ctrl.getFleetOwner);
 router.put('/fleet-owners/:id/status', fleet, ctrl.updateFleetOwnerStatus);
 router.put('/fleet-owners/:id', fleet, tools.editFleetOwner);
+router.put('/fleet-vehicles/:id', fleet, ctrl.reviewFleetVehicle);
 
 router.get('/payments', payments, ctrl.getPayments);
 router.put('/payments/:id', payments, ctrl.decidePayment);

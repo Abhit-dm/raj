@@ -58,6 +58,7 @@ export const adminService = {
   getFleetOwners: (params: { status?: string; search?: string }) => adminApi.get('/admin/fleet-owners', { params }),
   getFleetOwner: (id: string) => adminApi.get(`/admin/fleet-owners/${id}`),
   updateFleetOwnerStatus: (id: string, status: string, rejectionReason?: string) => adminApi.put(`/admin/fleet-owners/${id}/status`, { status, rejectionReason }),
+  reviewFleetVehicle: (id: string, status: 'VERIFIED' | 'RESUBMISSION_REQUIRED', reason?: string) => adminApi.put(`/admin/fleet-vehicles/${id}`, { status, reason }),
   getPayments: (params: { status?: string; method?: string }) => adminApi.get('/admin/payments', { params }),
   decidePayment: (id: string, decision: 'CONFIRM' | 'REJECT') => adminApi.put(`/admin/payments/${id}`, { decision }),
   invoiceLink: (id: string) => adminApi.get(`/admin/payments/${id}/invoice`),

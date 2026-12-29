@@ -16,6 +16,8 @@ import { BookingStatusPill, ENGAGED } from '../driver/DriverTrips';
 import type { OwnerBooking } from './FleetTrips';
 import { JourneyCard, useJourney } from './FleetJourney';
 import { cn } from '../../lib/utils';
+import { useOverview } from '../manage/ManagePages';
+import { inr } from '../manage/shared';
 
 export type FleetVehicle = {
   id: string; vehicleType: string; registrationNumber: string; manufacturer: string; model: string;
@@ -44,6 +46,7 @@ export const FleetHome = () => {
   const { data: trips = [] } = useQuery<OwnerBooking[]>({ queryKey: ['fleet-trips'], queryFn: () => fleetService.bookings().then((r) => r.data.data), refetchInterval: 30_000 });
   const { data: jobs = [] } = useQuery<{ id: string; title: string; pendingApplicants: number }[]>({ queryKey: ['fleet-jobs'], queryFn: () => fleetService.myJobs().then((r) => r.data.data) });
   const { data: journey } = useJourney();
+  const { data: ov } = useOverview();
 
   useEffect(() => {
     shareLocationThrottled((lat, lng) => fleetService.updateLocation(lat, lng)).catch(() => {});
@@ -99,6 +102,37 @@ export const FleetHome = () => {
             <BookingStatusPill status={b.status} />
           </button>
         ))}
+
+        {/* My business: bills to approve, what is owed to drivers and this month's spend */}
+        <section className="rounded-3xl glass-strong glass-edge p-3 shadow-card">
+          <button onClick={() => navigate('/fleet/manage')} className="pressable mb-2 flex w-full items-center gap-2 px-1 text-left">
+            <span className="text-[18px]" aria-hidden>📒</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15.5px] font-bold text-brand-navy">{t('manage_title')}</span>
+              <span className="block truncate text-[12px] text-slate-500">{t('manage_sub')}</span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-slate-400" />
+          </button>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { key: 'bills', label: t('m_bills_to_approve'), value: String(ov?.pendingBills ?? 0), to: '/fleet/manage/bills', hot: (ov?.pendingBills ?? 0) > 0 },
+              { key: 'ledger', label: t('m_ledger'), value: inr(ov?.owedPaise ?? 0), to: '/fleet/manage/drivers', hot: false },
+              { key: 'month', label: t('m_this_month'), value: inr(ov?.monthSpentPaise ?? 0), to: '/fleet/manage', hot: false },
+            ].map((x) => (
+              <button key={x.key} onClick={() => navigate(x.to)} className={cn('pressable rounded-2xl bg-white/70 p-2.5 text-left', x.hot && 'ring-2 ring-brand-orange')}>
+                <span className="block truncate text-[16px] font-bold text-brand-navy">{x.value}</span>
+                <span className="line-clamp-2 block text-[11px] font-semibold leading-tight text-slate-500">{x.label}</span>
+              </button>
+            ))}
+          </div>
+          {!!ov?.papers.length && (
+            <button onClick={() => navigate(`/fleet/manage/vehicles/${ov.papers[0].vehicleId}`)} className="pressable mt-2 flex w-full items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-left text-[12.5px] font-semibold text-amber-800">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t('m_papers_due')}: {ov.papers.length} · {ov.papers[0].registrationNumber}</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+        </section>
 
         {/* Find drivers: the main action, like a ride-hailing home screen */}
         <button onClick={() => navigate('/fleet/drivers')} className="pressable shine relative flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-brand-orange to-brand-ember p-5 text-left text-white shadow-gold">

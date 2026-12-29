@@ -16,7 +16,7 @@ export class DriverController {
               drivingLicence: true,
               emergencyContact: true,
               documents: true,
-              vehicles: { include: { documents: true, photos: true } },
+              vehicles: true,
               employments: { orderBy: { createdAt: 'desc' } },
             },
           },
