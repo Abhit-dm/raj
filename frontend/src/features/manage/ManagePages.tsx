@@ -16,6 +16,7 @@ import { apiError, fileUrl, manageService } from '../../services/api';
 import { uploadDocument } from '../../services/cloudinary';
 import { vehicleEmoji, vehicleKey } from '../../config/vehicles';
 import { cn } from '../../lib/utils';
+import { openFetchedLink, openLink } from '../../lib/openLink';
 import {
   BalanceText, BillDetails, BillRow, BillSheet, CAT_EMOJI, PAPERS, PAY_TYPES, MonthBar, Stat, inr, signedInr, thisMonth,
   useCan, useManageBase, useManageMe, type Bill, type Entry, type PayType,
@@ -34,7 +35,7 @@ type Overview = {
   papers: { id: string; docType: string; expiryDate: string; vehicleId: string; registrationNumber: string }[];
   serviceDue: { id: string; registrationNumber: string; currentKm: number; serviceDueKm: number }[];
 };
-type FleetDriverRow = { id: string; name: string; phone: string; payType: PayType; payPaise: number; isActive: boolean; source: string; notes: string | null; onApp: boolean; photoUrl: string | null; balance: number; pendingBills: number };
+type FleetDriverRow = { id: string; name: string; phone: string; payType: PayType; payPaise: number; isActive: boolean; source: string; notes: string | null; onApp: boolean; photoUrl: string | null; balance: number; pendingBills: number; joinedOn?: string; leftOn?: string | null };
 type VehicleRow = { id: string; registrationNumber: string; vehicleType: string; manufacturer: string; model: string; photo: string | null; verificationStatus: string; currentKm: number | null; serviceDueKm: number | null; avgKmpl: number | null; papers: Paper[] };
 type Paper = { id: string; docType: string; number: string | null; expiryDate: string; fileUrl: string | null };
 type TripRow = {
@@ -85,7 +86,7 @@ export const ManageHome = () => {
       `${t('m_spent')}: ${inr(s.totals.spent)}`, `${t('m_freight')}: ${inr(s.totals.freight)}`, `${t('m_driver_pay')}: ${inr(s.totals.driverPay)}`, `${t('m_profit')}: ${signedInr(s.totals.profit)}`,
       `${t('m_trips')}: ${s.totals.trips} · ${t('m_litres')}: ${s.totals.litres}`,
       ...s.vehicles.filter((v) => v.spent || v.trips).map((v) => `${v.registrationNumber}: ${inr(v.spent)}${v.kmpl ? ` · ${v.kmpl} ${t('m_kmpl')}` : ''}`)];
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+    void openLink(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`);
   };
 
   const tiles = [
@@ -324,10 +325,11 @@ export const ManageDrivers = () => {
   const { data = [], isLoading } = useDrivers();
   const refresh = useRefreshBooks();
   const adding = params.get('add') === '1' && canFleet;
-  const [form, setForm] = useState({ name: '', phone: '', payType: 'PER_TRIP' as PayType, pay: '' });
+  const blank = () => ({ name: '', phone: '', payType: 'PER_TRIP' as PayType, pay: '', joinedOn: format(new Date(), 'yyyy-MM-dd') });
+  const [form, setForm] = useState(blank);
   const add = useMutation({
     mutationFn: () => manageService.addDriver(form),
-    onSuccess: () => { setParams({}, { replace: true }); setForm({ name: '', phone: '', payType: 'PER_TRIP', pay: '' }); void refresh(); toast.success(t('saved')); },
+    onSuccess: () => { setParams({}, { replace: true }); setForm(blank()); void refresh(); toast.success(t('saved')); },
     onError: (e) => toast.error(apiError(e)),
   });
   const active = data.filter((d) => d.isActive), past = data.filter((d) => !d.isActive);
@@ -361,6 +363,7 @@ export const ManageDrivers = () => {
           <Field label={t('m_driver_name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Field label={t('mobile_number')} inputMode="numeric" maxLength={10} lead="+91" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, '') })} />
           <PayTermsFields payType={form.payType} pay={form.pay} onChange={(payType, pay) => setForm({ ...form, payType, pay })} />
+          <Field label={t('m_joined_on')} type="date" value={form.joinedOn} onChange={(e) => setForm({ ...form, joinedOn: e.target.value })} />
           <Btn loading={add.isPending} onClick={() => add.mutate()}>{t('save')}</Btn>
         </div>
       </Sheet>
@@ -395,13 +398,25 @@ export const ManageDriverAccount = () => {
   const { data: d, isLoading } = useQuery<DriverBook>({ queryKey: ['manage-driver', id], queryFn: () => manageService.driver(id).then((r) => r.data.data) });
   const [entry, setEntry] = useState<{ kind: 'ADVANCE' | 'PAYMENT' | 'ADJUSTMENT'; amount: string; note: string; direction: 'OWE_DRIVER' | 'DRIVER_OWES' } | null>(null);
   const [reverse, setReverse] = useState<{ id: string; reason: string } | null>(null);
-  const [terms, setTerms] = useState<{ payType: PayType; pay: string } | null>(null);
+  const [terms, setTerms] = useState<{ payType: PayType; pay: string; joinedOn: string } | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
-  const salaryMonth = thisMonth();
+  const [leaving, setLeaving] = useState<string | null>(null);
+  // Salaries are usually paid early in the month for the month before
+  const [salaryMonth, setSalaryMonth] = useState<string | null>(null);
+  const [statementMonth, setStatementMonth] = useState<string | null>(null);
+  const defaultSalaryMonth = () => (new Date().getDate() <= 10 ? format(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1), 'yyyy-MM') : thisMonth());
+  const statementUrl = (month: string) => manageService.driverStatement(id, month).then((r) => r.data.data.url as string);
+  const shareStatement = async (month: string) => {
+    try {
+      const url = await statementUrl(month);
+      const [y, mo] = month.split('-').map(Number);
+      await openLink(`https://wa.me/${/^\d{10}$/.test(d?.phone ?? '') ? `91${d!.phone}` : ''}?text=${encodeURIComponent(t('m_statement_msg', { m: format(new Date(y, mo - 1, 1), 'MMMM yyyy'), url }))}`);
+    } catch (e) { toast.error(apiError(e)); }
+  };
 
   const save = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => fn(),
-    onSuccess: () => { setEntry(null); setReverse(null); setTerms(null); void refresh(); toast.success(t('saved')); },
+    onSuccess: () => { setEntry(null); setReverse(null); setTerms(null); setLeaving(null); setSalaryMonth(null); void refresh(); toast.success(t('saved')); },
     onError: (e) => toast.error(apiError(e)),
   });
 
@@ -415,10 +430,12 @@ export const ManageDriverAccount = () => {
           <p className="text-[30px] font-bold leading-tight">{d.balance === 0 ? t('m_settled') : inr(d.balance)}</p>
           {d.balance !== 0 && <p className={cn('text-[13.5px] font-semibold', d.balance > 0 ? 'text-emerald-300' : 'text-amber-300')}>{d.balance > 0 ? t('m_owe_drivers') : t('m_advance_out')}</p>}
           <p className="mt-3 text-[13px] text-white/70">+91 {d.phone} · {t(`pay_${d.payType}` as TranslationKey)} {payLabel(t, d.payType, d.payPaise)} · {d.onApp ? t('m_on_app') : t('m_manual')}</p>
+          {d.joinedOn && <p className="text-[12.5px] text-white/60">{t('m_joined', { d: format(new Date(d.joinedOn), 'd MMM yyyy') })}{d.leftOn ? ` · ${t('m_left', { d: format(new Date(d.leftOn), 'd MMM yyyy') })}` : ''}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {/^\d{10}$/.test(d.phone) && <a href={`tel:+91${d.phone}`} className="pressable rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{t('call')}</a>}
-            {canFleet && <button onClick={() => setTerms({ payType: d.payType, pay: String(d.payPaise / 100) })} className="pressable rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{t('m_edit_pay')}</button>}
-            {canFleet && <button onClick={() => save.mutate(() => manageService.updateDriver(d.id, { isActive: !d.isActive }))} className="pressable rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{d.isActive ? t('m_deactivate') : t('m_activate')}</button>}
+            {canFleet && <button onClick={() => setTerms({ payType: d.payType, pay: String(d.payPaise / 100), joinedOn: format(new Date(d.joinedOn ?? Date.now()), 'yyyy-MM-dd') })} className="pressable rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{t('m_edit_pay')}</button>}
+            {canFleet && <button onClick={() => (d.isActive ? setLeaving(format(new Date(), 'yyyy-MM-dd')) : save.mutate(() => manageService.updateDriver(d.id, { isActive: true })))} className="pressable rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{d.isActive ? t('m_deactivate') : t('m_activate')}</button>}
+            {canMoney && <button onClick={() => setStatementMonth(thisMonth())} className="pressable inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold"><FileText className="h-3.5 w-3.5" /> {t('m_statement')}</button>}
           </div>
         </div>
 
@@ -429,11 +446,8 @@ export const ManageDriverAccount = () => {
             ))}
           </div>
         )}
-        {canMoney && d.payType === 'MONTHLY' && d.isActive && (
-          <Btn variant="dark" size="md" className="w-full" loading={save.isPending} onClick={() => save.mutate(async () => {
-            const r = await manageService.runSalaries(salaryMonth);
-            toast.success(r.data.data.created ? t('m_salaries_done', { n: r.data.data.created }) : t('m_salaries_none'));
-          })}><IndianRupee className="h-4 w-4" /> {t('m_run_salaries', { m: format(new Date(), 'MMM yyyy') })}</Btn>
+        {canMoney && d.payType === 'MONTHLY' && (
+          <Btn variant="dark" size="md" className="w-full" onClick={() => setSalaryMonth(defaultSalaryMonth())}><IndianRupee className="h-4 w-4" /> {t('m_add_salaries')}</Btn>
         )}
 
         <section>
@@ -489,12 +503,47 @@ export const ManageDriverAccount = () => {
       <Sheet open={!!terms} onClose={() => setTerms(null)} title={t('m_edit_pay')}>
         {terms && (
           <div className="space-y-4">
-            <PayTermsFields payType={terms.payType} pay={terms.pay} onChange={(payType, pay) => setTerms({ payType, pay })} />
+            <PayTermsFields payType={terms.payType} pay={terms.pay} onChange={(payType, pay) => setTerms({ ...terms, payType, pay })} />
+            <Field label={t('m_joined_on')} type="date" value={terms.joinedOn} onChange={(e) => setTerms({ ...terms, joinedOn: e.target.value })} />
             <Btn loading={save.isPending} onClick={() => save.mutate(() => manageService.updateDriver(d.id, terms))}>{t('save')}</Btn>
           </div>
         )}
       </Sheet>
       <Sheet open={!!bill} onClose={() => setBill(null)}>{bill && <BillDetails b={bill} />}</Sheet>
+      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title={t('m_deactivate')}>
+        {leaving !== null && (
+          <div className="space-y-4">
+            <p className="text-[14px] text-slate-600">{t('m_left_sub')}</p>
+            <Field label={t('m_left_on')} type="date" value={leaving} onChange={(e) => setLeaving(e.target.value)} />
+            <Btn variant="danger" loading={save.isPending} onClick={() => save.mutate(() => manageService.updateDriver(d.id, { isActive: false, leftOn: leaving }))}>{t('m_deactivate')}</Btn>
+          </div>
+        )}
+      </Sheet>
+      <Sheet open={salaryMonth !== null} onClose={() => setSalaryMonth(null)} title={t('m_add_salaries')}>
+        {salaryMonth !== null && (
+          <div className="space-y-4">
+            <MonthBar month={salaryMonth} onChange={setSalaryMonth} />
+            <p className="text-[13.5px] text-slate-600">{t('m_salaries_sub')}</p>
+            <Btn loading={save.isPending} onClick={() => save.mutate(async () => {
+              const r = await manageService.runSalaries(salaryMonth);
+              const x = r.data.data as { created: number; partial: number };
+              toast.success(x.created ? t('m_salaries_done', { n: x.created }) + (x.partial ? ` · ${t('m_salaries_partial', { n: x.partial })}` : '') : t('m_salaries_none'));
+            })}>{t('m_run_salaries', { m: format(new Date(Number(salaryMonth.slice(0, 4)), Number(salaryMonth.slice(5)) - 1, 1), 'MMM yyyy') })}</Btn>
+          </div>
+        )}
+      </Sheet>
+      <Sheet open={statementMonth !== null} onClose={() => setStatementMonth(null)} title={t('m_statement')}>
+        {statementMonth !== null && (
+          <div className="space-y-4">
+            <MonthBar month={statementMonth} onChange={setStatementMonth} />
+            <p className="text-[13.5px] text-slate-600">{t('m_statement_sub')}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Btn variant="outline" onClick={() => openFetchedLink(() => statementUrl(statementMonth)).catch((e) => toast.error(apiError(e)))}><FileText className="h-4 w-4" /> {t('m_open_pdf')}</Btn>
+              <Btn onClick={() => shareStatement(statementMonth)}><MessageCircle className="h-4 w-4" /> {t('m_share_whatsapp')}</Btn>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 };

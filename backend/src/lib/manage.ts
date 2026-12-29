@@ -119,6 +119,20 @@ export const tripPayFor = (fd: { payType: string; payPaise: number }, trip: { st
   return null;
 };
 
+/* Salary for one month: the full salary, or the share of days worked when the driver joined or left that month.
+   Days are counted in India time; the joining day and the leaving day both count. */
+const IST = 5.5 * 3600e3;
+const istDay = (d: Date) => Math.floor((d.getTime() + IST) / 864e5);
+export const salaryFor = (fd: { payPaise: number; joinedOn: Date; leftOn: Date | null }, start: Date, end: Date) => {
+  const first = istDay(start), last = istDay(end) - 1; // end is the first moment of the next month
+  const daysInMonth = last - first + 1;
+  const from = Math.max(first, istDay(fd.joinedOn));
+  const to = Math.min(last, fd.leftOn ? istDay(fd.leftOn) : last);
+  const days = Math.max(0, to - from + 1);
+  if (!days) return { days: 0, daysInMonth, paise: 0 };
+  return { days, daysInMonth, paise: days === daysInMonth ? fd.payPaise : Math.round((fd.payPaise * days) / daysInMonth) };
+};
+
 /* Pay rows for a trip that just finished */
 export const payForTrip = async (tx: Tx, tripId: string, createdById: string) => {
   const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { fleetDriver: true } });
@@ -144,7 +158,7 @@ export const linkBookedDriver = async (bookingId: string) => {
   const existing = await prisma.fleetDriver.findFirst({ where: { ownerId: b.ownerId, OR: [{ driverId: b.driverId }, { phone: b.driver.mobileNumber }] } });
   if (existing) {
     if (!existing.driverId || !existing.isActive) {
-      return prisma.fleetDriver.update({ where: { id: existing.id }, data: { driverId: b.driverId, isActive: true } });
+      return prisma.fleetDriver.update({ where: { id: existing.id }, data: { driverId: b.driverId, isActive: true, leftOn: null } });
     }
     return existing;
   }
@@ -185,12 +199,34 @@ export const finishTripFromBooking = async (bookingId: string, byUserId: string)
 
 /* ── Bills: checks for copied slips and fuel theft ── */
 const uploadsDir = () => path.resolve(process.cwd(), config.uploadDir);
-export const fileHash = (slipUrl: string | null) => {
+const CLOUDINARY_PREFIX = process.env.CLOUDINARY_CLOUD_NAME ? `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/` : null;
+const MAX_HASH_BYTES = 15 * 1024 * 1024;
+
+/* sha256 of the slip photo, so the same photo sent twice is caught. Files on our server are read from disk;
+   Cloudinary photos (our own account only) are downloaded. null when the file can't be read. */
+export const fileHash = async (slipUrl: string | null): Promise<string | null> => {
   if (!slipUrl) return null;
   const m = /^\/uploads\/([A-Za-z0-9._-]+)$/.exec(slipUrl);
-  if (!m) return null;
+  if (m) {
+    try {
+      return crypto.createHash('sha256').update(await fs.promises.readFile(path.join(uploadsDir(), m[1]))).digest('hex');
+    } catch {
+      return null;
+    }
+  }
+  if (!CLOUDINARY_PREFIX || !slipUrl.startsWith(CLOUDINARY_PREFIX) || /[\s]/.test(slipUrl)) return null;
   try {
-    return crypto.createHash('sha256').update(fs.readFileSync(path.join(uploadsDir(), m[1]))).digest('hex');
+    const r = await fetch(slipUrl, { signal: AbortSignal.timeout(10_000), redirect: 'error' });
+    if (!r.ok || !r.body) return null;
+    if (Number(r.headers.get('content-length') ?? 0) > MAX_HASH_BYTES) return null;
+    const h = crypto.createHash('sha256');
+    let size = 0;
+    for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > MAX_HASH_BYTES) return null;
+      h.update(chunk);
+    }
+    return h.digest('hex');
   } catch {
     return null;
   }

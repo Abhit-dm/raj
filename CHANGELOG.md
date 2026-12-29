@@ -2,6 +2,25 @@
 
 All notable changes to RajWorthman are recorded here.
 
+## [0.0.6] — 2026-12-29 · Sprint 6
+
+Update prompt in the app, bill and salary fixes, a driver statement PDF, and the owner screens in every language.
+
+### Added
+- **Update prompt** (Android app). `GET /api/app/version` (public) returns `{ latest, minSupported, apkUrl, sizeMb }`. `latest` is the newest `RajWorthman-v<x.y.z>.apk` in `downloads/`; `minSupported` is env `MIN_APP_VERSION` (default `0.0.5`). Below `minSupported` the app shows a screen that must be updated; below `latest` it shows a card the user can close.
+- **Driver statement PDF** for a month: totals, every entry with a running balance (reversed rows in grey) and the bills. Owners and staff with money access: `GET /api/manage/drivers/:id/statement?month=` → `{ url, month, expiresInDays }`. Drivers: `GET /api/drivers/accounts/:id/statement?month=` (their own rows only). The link `/api/statements/:id.pdf?m=&t=` is signed and valid for 7 days, so it can be shared on WhatsApp.
+- **Joining and leaving dates** on the owner's driver list (`FleetDriver.joinedOn`, `leftOn`). *Stopped working* asks for the last working day.
+
+### Changed
+- **Part-month salary.** *Add salaries* asks for the month and pays monthly drivers for the days they worked (joining and leaving days count, India time). The note reads `Salary YYYY-MM · X of Y days`. Drivers who left before the month are skipped; a month that has not started is refused.
+- **Same-photo check** now covers bill photos stored on Cloudinary too (only URLs of our own Cloudinary account are fetched, 10 s, 15 MB at most).
+- Booking without `payAmount` (apps older than 0.0.5) now returns 400 `APP_UPDATE_REQUIRED` with a message asking to update the app.
+- The WhatsApp share of the month summary opens through the app's link opener, so it also works in the Android app.
+- Owner management, driver pay & bills and the new screens are translated into all 11 languages.
+
+### Database
+- Migration `20261229150000_sprint6_salary_dates` (adds `joinedOn`, `leftOn`; fills them from `createdAt` / `updatedAt`).
+
 ## [0.0.5] — 2026-12-29 · Sprint 5
 
 Owner management ("My business"), free for every fleet owner: driver bills with photo and owner approval, a driver ledger, pay terms, vehicle papers with reminders, trips, a month summary with Excel export, and staff logins for companies.

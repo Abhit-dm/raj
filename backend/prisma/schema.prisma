@@ -698,6 +698,8 @@ model FleetDriver {
   payType   String        @default("PER_TRIP") // MONTHLY | PER_TRIP | PER_DAY
   payPaise  Int           @default(0) // salary per month, pay per trip or per day
   isActive  Boolean       @default(true)
+  joinedOn  DateTime      @default(now()) // salary counts from this day
+  leftOn    DateTime? // set when the driver stops working; salary counts up to this day
   source    String        @default("MANUAL") // APP | MANUAL
   notes     String?
   createdAt DateTime      @default(now())

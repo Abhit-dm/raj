@@ -101,6 +101,7 @@ export const partnerService = {
 
 export const driverService = {
   accounts: () => api.get('/drivers/accounts'),
+  statement: (id: string, month: string) => api.get(`/drivers/accounts/${id}/statement`, { params: { month } }),
   addBill: (data: object) => api.post('/drivers/bills', data),
   getMe: () => api.get('/drivers/me'),
   updateProfile: (data: { preferredRoutes?: string[]; badgeNumber?: string; badgeExpiry?: string | null }) => api.put('/drivers/me/profile', data),
@@ -169,6 +170,11 @@ export const fleetService = {
 };
 
 /* Owner management (free): the owner's books, also used by their manager / accountant logins */
+/* v0.0.6: latest Android app version (public) */
+export const appService = {
+  version: () => api.get('/app/version'),
+};
+
 export const manageService = {
   me: () => api.get('/manage/me'),
   overview: () => api.get('/manage/overview'),
@@ -181,6 +187,7 @@ export const manageService = {
   addEntry: (id: string, data: { kind: string; amount: string | number; note?: string; direction?: string }) => api.post(`/manage/drivers/${id}/entries`, data),
   reverseEntry: (id: string, reason: string) => api.post(`/manage/entries/${id}/reverse`, { reason }),
   runSalaries: (month: string) => api.post('/manage/salaries', { month }),
+  driverStatement: (id: string, month: string) => api.get(`/manage/drivers/${id}/statement`, { params: { month } }),
   bills: (params: { status?: string; flagged?: string; driverId?: string; vehicleId?: string; month?: string; page?: number }) => api.get('/manage/bills', { params }),
   addBill: (data: object) => api.post('/manage/bills', data),
   reviewBill: (id: string, action: 'ACCEPT' | 'REJECT', reason?: string) => api.put(`/manage/bills/${id}`, { action, reason }),
