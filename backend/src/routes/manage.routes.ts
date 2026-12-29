@@ -18,6 +18,7 @@ router.get('/drivers', c.drivers);
 router.post('/drivers', can('fleet'), c.addDriver);
 router.get('/drivers/:id', c.driver);
 router.put('/drivers/:id', can('fleet'), c.updateDriver);
+router.get('/drivers/:id/statement', can('money'), c.statement);
 router.post('/drivers/:id/entries', can('money'), c.addEntry);
 router.post('/entries/:id/reverse', can('money'), c.reverseEntry);
 router.post('/salaries', can('money'), c.runSalaries);

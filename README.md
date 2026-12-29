@@ -380,11 +380,12 @@ Owner JWT, or a staff JWT (`FLEET_STAFF`). OWNER: everything; MANAGER: money + f
 Money is in paise. Ledger sign: + means the owner owes the driver. Nothing is deleted: entries are reversed.
 ```
 GET  /api/manage/me · /api/manage/overview · /api/manage/summary?month=YYYY-MM · /api/manage/summary.csv?month=
-GET  /api/manage/drivers · POST /api/manage/drivers        # { name, phone, payType: MONTHLY|PER_TRIP|PER_DAY, pay (₹) }
-GET  /api/manage/drivers/:id · PUT /api/manage/drivers/:id  # { name?, payType?, pay?, isActive?, notes? }
+GET  /api/manage/drivers · POST /api/manage/drivers        # { name, phone, payType: MONTHLY|PER_TRIP|PER_DAY, pay (₹), joinedOn? }
+GET  /api/manage/drivers/:id · PUT /api/manage/drivers/:id  # { name?, payType?, pay?, isActive?, joinedOn?, leftOn?, notes? }
+GET  /api/manage/drivers/:id/statement?month=YYYY-MM        # money access -> { url, month, expiresInDays: 7 }
 POST /api/manage/drivers/:id/entries                       # { kind: ADVANCE|PAYMENT|ADJUSTMENT, amount, note, direction? }
 POST /api/manage/entries/:id/reverse                       # { reason }
-POST /api/manage/salaries                                  # { month } one SALARY row per monthly driver, never twice
+POST /api/manage/salaries                                  # { month } one SALARY row per monthly driver, never twice; part month by joinedOn/leftOn
 GET  /api/manage/bills?status=&flagged=1&driverId=&vehicleId=&month=&page=
 POST /api/manage/bills                                     # owner/staff bill, accepted at once
 PUT  /api/manage/bills/:id                                 # { action: ACCEPT | REJECT, reason }
@@ -394,10 +395,17 @@ PUT  /api/manage/vehicles/:id/papers/:type · DELETE …      # INSURANCE|PERMIT
 GET  /api/manage/trips · POST /api/manage/trips · PUT /api/manage/trips/:id   # { action: FREIGHT | COMPLETE | CANCEL }
 GET  /api/manage/staff · POST /api/manage/staff · PUT /api/manage/staff/:id    # owner only
 GET  /api/drivers/accounts                                 # driver: balance, entries and bills per owner
+GET  /api/drivers/accounts/:id/statement?month=           # driver: own statement link
+GET  /api/statements/:id.pdf?m=YYYY-MM&t=<token>           # the statement PDF (signed, 7 days)
 POST /api/drivers/bills                                    # driver: { bookingId | fleetDriverId, category, amount, slipUrl, litres?, odometerKm?, … }
 ```
 Bills are flagged `DUPLICATE_BILL`, `DUPLICATE_PHOTO`, `ODOMETER_BACK` or `LOW_MILEAGE` (below 75% of the vehicle's average after 3 fills).
-`POST /api/fleet/bookings` now needs `payAmount` (whole ₹100–₹10,00,000, per trip).
+`POST /api/fleet/bookings` now needs `payAmount` (whole ₹100–₹10,00,000, per trip); without it the answer is 400 `APP_UPDATE_REQUIRED`.
+
+### App version (v0.0.6)
+```
+GET  /api/app/version    # public: { latest, minSupported, apkUrl, sizeMb }; env MIN_APP_VERSION forces an update
+```
 
 ### Notifications (drivers and fleet owners)
 ```

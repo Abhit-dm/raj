@@ -246,10 +246,10 @@ Log: `/var/log/rajworthman-deploy.log`. To deploy by hand on the server, run the
 The APK is not in git. To publish a new one, upload it before pushing the version bump:
 
 ```bash
-scp release/RajWorthman-v0.0.5.apk root@187.77.178.120:/root/rw-deploy/
+scp release/RajWorthman-v0.0.6.apk root@187.77.178.120:/root/rw-deploy/
 ```
 
-The deploy of version 0.0.5 copies it into `data/downloads/` and makes it `RajWorthman-latest.apk`.
+The deploy of version 0.0.6 copies it into `data/downloads/` and makes it `RajWorthman-latest.apk`.
 
 ## 7. Moving to another server
 

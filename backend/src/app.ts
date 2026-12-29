@@ -17,6 +17,8 @@ import partnerRoutes from './routes/partner.routes';
 import manageRoutes from './routes/manage.routes';
 import { SubscriptionController } from './controllers/subscription.controller';
 import { requireFileSignature, signUploadsInResponses } from './lib/files';
+import { statementPdf } from './lib/statement';
+import { appVersion } from './lib/appVersion';
 
 const app = express();
 
@@ -84,6 +86,10 @@ app.use('/api/manage', manageRoutes);
 const subscriptions = new SubscriptionController();
 // Invoice PDF; the signed token in the link is the permission (the phone's browser has no app login)
 app.get('/api/invoices/:id.pdf', subscriptions.invoicePdf);
+// Driver month statement PDF (v0.0.6); same signed-link idea, valid 7 days so it can be shared on WhatsApp
+app.get('/api/statements/:id.pdf', statementPdf);
+// Latest Android app version, so older apps can ask to update (v0.0.6)
+app.get('/api/app/version', appVersion);
 // PhonePe server-to-server payment callback (verified inside)
 app.post('/api/payments/phonepe/webhook', subscriptions.phonePeWebhook);
 

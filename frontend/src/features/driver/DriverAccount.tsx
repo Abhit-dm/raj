@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Plus, Wallet } from 'lucide-react';
+import { FileText, Plus, Wallet } from 'lucide-react';
 import { Btn, Card, EmptyState, Sheet, Spinner, TopBar } from '../../components/app/ui';
 import { useT, type TranslationKey } from '../../i18n';
-import { driverService } from '../../services/api';
+import { apiError, driverService } from '../../services/api';
+import { useToast } from '../../components/ui/Toast';
+import { openFetchedLink } from '../../lib/openLink';
 import { cn } from '../../lib/utils';
-import { BalanceText, BillDetails, BillRow, BillSheet, inr, signedInr, type Bill, type Entry, type PayType } from '../manage/shared';
+import { BalanceText, BillDetails, BillRow, BillSheet, MonthBar, inr, signedInr, thisMonth, type Bill, type Entry, type PayType } from '../manage/shared';
 
 export type DriverAccountRow = {
   id: string; isActive: boolean; payType: PayType; payPaise: number; balance: number;
@@ -26,6 +28,8 @@ export const DriverAccount = () => {
   const { data = [], isLoading } = useDriverAccounts();
   const [billFor, setBillFor] = useState<DriverAccountRow | null>(null);
   const [bill, setBill] = useState<Bill | null>(null);
+  const toast = useToast();
+  const [statement, setStatement] = useState<{ id: string; month: string } | null>(null);
 
   return (
     <>
@@ -40,7 +44,10 @@ export const DriverAccount = () => {
               <p className="text-[28px] font-bold leading-tight">{a.balance === 0 ? t('m_settled') : inr(a.balance)}</p>
               {a.balance !== 0 && <BalanceText paise={a.balance} driverView className={cn('text-[13.5px]', a.balance > 0 ? '!text-emerald-300' : '!text-amber-300')} />}
               <p className="mt-2 text-[12.5px] text-white/70">{t(`pay_${a.payType}` as TranslationKey)} · {inr(a.payPaise)}{t(`m_per_${a.payType}` as TranslationKey)}</p>
-              {a.isActive && <Btn size="md" className="mt-3" onClick={() => setBillFor(a)}><Plus className="h-4 w-4" /> {t('m_add_bill')}</Btn>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {a.isActive && <Btn size="md" onClick={() => setBillFor(a)}><Plus className="h-4 w-4" /> {t('m_add_bill')}</Btn>}
+                <Btn size="md" variant="outline" className="!border-white/30 !bg-white/10 !text-white" onClick={() => setStatement({ id: a.id, month: thisMonth() })}><FileText className="h-4 w-4" /> {t('m_statement')}</Btn>
+              </div>
             </div>
 
             {a.bills.length > 0 && (
@@ -76,6 +83,17 @@ export const DriverAccount = () => {
           onSaved={() => void qc.invalidateQueries({ queryKey: ['driver-accounts'] })} />
       )}
       <Sheet open={!!bill} onClose={() => setBill(null)}>{bill && <BillDetails b={bill} />}</Sheet>
+      <Sheet open={!!statement} onClose={() => setStatement(null)} title={t('m_statement')}>
+        {statement && (
+          <div className="space-y-4">
+            <MonthBar month={statement.month} onChange={(month) => setStatement({ ...statement, month })} />
+            <p className="text-[13.5px] text-slate-600">{t('acc_statement_sub')}</p>
+            <Btn onClick={() => openFetchedLink(() => driverService.statement(statement.id, statement.month).then((r) => r.data.data.url as string)).catch((e) => toast.error(apiError(e)))}>
+              <FileText className="h-4 w-4" /> {t('m_open_pdf')}
+            </Btn>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 };

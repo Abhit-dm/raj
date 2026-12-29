@@ -44,6 +44,7 @@ router.delete('/road-alerts/:id', alerts.remove);
 // Bills from the road and the driver's account with each owner they work for
 const books = new ManageController();
 router.get('/accounts', books.driverAccounts);
+router.get('/accounts/:id/statement', books.driverStatement);
 router.post('/bills', books.driverAddBill);
 
 export default router;

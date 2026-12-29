@@ -6,8 +6,9 @@ import { prisma } from '../lib/prisma';
 import { ENGAGED_STATUSES, cleanPhone, getDriverByUser, isOwnFileUrl, isPhone, normalizeFileUrl, notify, str } from '../lib/access';
 import {
   EXPENSE_CATEGORIES, ENTRY_KINDS_MANUAL, PAPER_TYPES, PAY_TYPES, STAFF_ROLES, applyBillToVehicle, balanceOf, checkBill,
-  fileHash, linkBookedDriver, monthRange, normBill, payForTrip, paperLabel, permissionsOf, postEntry, toPaise,
+  fileHash, linkBookedDriver, monthRange, normBill, payForTrip, paperLabel, permissionsOf, postEntry, salaryFor, toPaise,
 } from '../lib/manage';
+import { statementLink, STATEMENT_LINK_DAYS } from '../lib/statement';
 
 const fail = (res: Response, status: number, error: string, code?: string) => { res.status(status).json({ success: false, error, ...(code ? { code } : {}) }); };
 const rupees = (p: number) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -21,6 +22,13 @@ const dateOrNull = (v: unknown) => {
   if (!v) return null;
   const d = new Date(String(v));
   return Number.isNaN(d.getTime()) ? undefined : d;
+};
+/* A work date (joining or leaving): not more than 2 years back, not after tomorrow */
+const workDate = (v: unknown) => {
+  const d = dateOrNull(v);
+  if (!d) return d;
+  if (d.getTime() > Date.now() + 864e5 || d.getTime() < Date.now() - 2 * 365 * 864e5) return undefined;
+  return d;
 };
 const floatOrNull = (v: unknown, max: number) => {
   if (v === '' || v == null) return null;
@@ -76,7 +84,7 @@ const readBill = (body: Record<string, unknown> | undefined, requireSlip: boolea
 };
 
 const createBill = async (input: BillInput, data: NonNullable<ReturnType<typeof readBill>['data']>) => {
-  const slipHash = fileHash(data.slipUrl);
+  const slipHash = await fileHash(data.slipUrl);
   const { flags, kmpl } = await checkBill({ ownerId: input.ownerId, vehicleId: input.vehicleId, category: data.category, billNumber: data.billNumber, slipHash, litres: data.litres, odometerKm: data.odometerKm });
   return prisma.$transaction(async (tx) => {
     const e = await tx.expense.create({
@@ -276,7 +284,9 @@ export class ManageController {
       // A driver who has the app sees this account in their app too
       const onApp = await prisma.driver.findFirst({ where: { mobileNumber: phone }, select: { id: true } });
       const linked = onApp && !(await prisma.fleetDriver.findFirst({ where: { ownerId, driverId: onApp.id } })) ? onApp.id : null;
-      const d = await prisma.fleetDriver.create({ data: { ownerId, name, phone, ...terms, driverId: linked, notes: str(req.body?.notes, 300) || null, source: 'MANUAL' } });
+      const joinedOn = workDate(req.body?.joinedOn);
+      if (joinedOn === undefined) return fail(res, 400, 'Check the joining date');
+      const d = await prisma.fleetDriver.create({ data: { ownerId, name, phone, ...terms, driverId: linked, notes: str(req.body?.notes, 300) || null, source: 'MANUAL', ...(joinedOn ? { joinedOn } : {}) } });
       res.status(201).json({ success: true, data: d });
     } catch (e) { console.error(e); fail(res, 500, 'Could not add the driver'); }
   };
@@ -293,9 +303,26 @@ export class ManageController {
       }
       if (req.body?.name !== undefined) { const n = str(req.body.name, 80); if (n.length < 2) return fail(res, 400, 'Enter the driver name'); data.name = n; }
       if (req.body?.notes !== undefined) data.notes = str(req.body.notes, 300) || null;
-      if (typeof req.body?.isActive === 'boolean') data.isActive = req.body.isActive;
+      // Stopping work sets the leaving day (today unless given); working again clears it
+      let joinedOn = d.joinedOn, leftOn = d.leftOn;
+      if (req.body?.joinedOn !== undefined) {
+        const j = workDate(req.body.joinedOn);
+        if (!j) return fail(res, 400, 'Check the joining date');
+        joinedOn = j; data.joinedOn = j;
+      }
+      if (typeof req.body?.isActive === 'boolean' && req.body.isActive !== d.isActive) {
+        data.isActive = req.body.isActive;
+        leftOn = req.body.isActive ? null : new Date();
+      }
+      if (req.body?.leftOn !== undefined && !(data.isActive ?? d.isActive)) {
+        const l = workDate(req.body.leftOn);
+        if (!l) return fail(res, 400, 'Check the leaving date');
+        leftOn = l;
+      }
+      if (leftOn && leftOn < joinedOn) return fail(res, 400, 'The leaving date is before the joining date');
+      if (leftOn?.getTime() !== d.leftOn?.getTime()) data.leftOn = leftOn;
       const updated = await prisma.fleetDriver.update({ where: { id: d.id }, data });
-      await prisma.auditLog.create({ data: { userId: req.manage!.userId, action: 'FLEET_DRIVER_UPDATED', entity: 'FleetDriver', entityId: d.id, metadata: { before: { payType: d.payType, payPaise: d.payPaise, isActive: d.isActive }, after: { payType: updated.payType, payPaise: updated.payPaise, isActive: updated.isActive } }, ipAddress: req.ip } });
+      await prisma.auditLog.create({ data: { userId: req.manage!.userId, action: 'FLEET_DRIVER_UPDATED', entity: 'FleetDriver', entityId: d.id, metadata: { before: { payType: d.payType, payPaise: d.payPaise, isActive: d.isActive, joinedOn: d.joinedOn, leftOn: d.leftOn }, after: { payType: updated.payType, payPaise: updated.payPaise, isActive: updated.isActive, joinedOn: updated.joinedOn, leftOn: updated.leftOn } }, ipAddress: req.ip } });
       res.json({ success: true, data: updated });
     } catch (e) { console.error(e); fail(res, 500, 'Could not save'); }
   };
@@ -356,21 +383,39 @@ export class ManageController {
     }
   };
 
-  /* POST /manage/salaries {month}: one salary row per monthly driver; running it again adds nothing twice */
+  /* POST /manage/salaries {month}: one salary row per monthly driver; running it again adds nothing twice.
+     A driver who joined or left during the month gets the share of days worked. */
   runSalaries = async (req: Request, res: Response) => {
     try {
       const m = req.manage!;
-      const { month } = monthRange(req.body?.month);
-      const monthly = await prisma.fleetDriver.findMany({ where: { ownerId: m.ownerId, isActive: true, payType: 'MONTHLY', payPaise: { gt: 0 } } });
-      let created = 0, total = 0;
+      const { month, start, end } = monthRange(req.body?.month);
+      if (start.getTime() > Date.now()) return fail(res, 400, 'This month has not started yet');
+      const monthly = await prisma.fleetDriver.findMany({
+        where: { ownerId: m.ownerId, payType: 'MONTHLY', payPaise: { gt: 0 }, joinedOn: { lt: end }, OR: [{ leftOn: null }, { leftOn: { gte: start } }] },
+      });
+      let created = 0, total = 0, partial = 0;
       for (const d of monthly) {
-        const row = await prisma.$transaction((tx) => postEntry(tx, { ownerId: m.ownerId, fleetDriverId: d.id, kind: 'SALARY', amountPaise: d.payPaise, period: month, note: `Salary ${month}`, createdById: m.userId, dedupeKey: `SALARY:${d.id}:${month}` }));
+        const s = salaryFor(d, start, end);
+        if (!s.paise) continue;
+        const part = s.days < s.daysInMonth;
+        const row = await prisma.$transaction((tx) => postEntry(tx, {
+          ownerId: m.ownerId, fleetDriverId: d.id, kind: 'SALARY', amountPaise: s.paise, period: month,
+          note: part ? `Salary ${month} · ${s.days} of ${s.daysInMonth} days` : `Salary ${month}`, createdById: m.userId, dedupeKey: `SALARY:${d.id}:${month}`,
+        }));
         if (!row) continue;
-        created++; total += d.payPaise;
-        if (d.driverId) notify({ driverId: d.driverId }, 'Salary added', `Salary for ${month}: ${rupees(d.payPaise)} is added to your account.`, 'PAYMENT', '/driver/account');
+        created++; total += s.paise; if (part) partial++;
+        if (d.driverId) notify({ driverId: d.driverId }, 'Salary added', `Salary for ${month}${part ? ` (${s.days} of ${s.daysInMonth} days)` : ''}: ${rupees(s.paise)} is added to your account.`, 'PAYMENT', '/driver/account');
       }
-      res.json({ success: true, data: { month, created, skipped: monthly.length - created, totalPaise: total } });
+      res.json({ success: true, data: { month, created, partial, skipped: monthly.length - created, totalPaise: total } });
     } catch (e) { console.error(e); fail(res, 500, 'Could not add salaries'); }
+  };
+
+  /* GET /manage/drivers/:id/statement?month=: a link to the driver's month statement (PDF), to open or share */
+  statement = async (req: Request, res: Response) => {
+    const d = await prisma.fleetDriver.findFirst({ where: { id: String(req.params.id), ownerId: req.manage!.ownerId }, select: { id: true } });
+    if (!d) return fail(res, 404, 'Driver not found');
+    const { month } = monthRange(req.query.month);
+    res.json({ success: true, data: { url: statementLink(req, d.id, month), month, expiresInDays: STATEMENT_LINK_DAYS } });
   };
 
   /* ── Bills ── */
@@ -694,6 +739,16 @@ export class ManageController {
         bills: bills.filter((b) => b.fleetDriverId === l.id),
       })),
     });
+  };
+
+  /* GET /drivers/accounts/:id/statement?month=: the driver's own statement with one owner */
+  driverStatement = async (req: Request, res: Response) => {
+    const driver = await getDriverByUser(req.user!.userId);
+    if (!driver) return fail(res, 404, 'Driver not found');
+    const fd = await prisma.fleetDriver.findFirst({ where: { id: String(req.params.id), driverId: driver.id }, select: { id: true } });
+    if (!fd) return fail(res, 404, 'Account not found');
+    const { month } = monthRange(req.query.month);
+    res.json({ success: true, data: { url: statementLink(req, fd.id, month), month, expiresInDays: STATEMENT_LINK_DAYS } });
   };
 
   /* POST /drivers/bills: a bill from the road, for the trip the driver is on or an owner they work for */

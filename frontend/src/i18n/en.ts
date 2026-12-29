@@ -267,6 +267,19 @@ export const en = {
   acc_empty: 'No account yet', acc_empty_sub: 'When an owner books you or adds you as their driver, your pay and bills show here.',
   trip_pay_label: 'Pay', book_pay: 'Driver pay for this trip (₹)', book_pay_hint: 'The driver sees this before accepting',
   book_pay_needed: 'Enter what you will pay the driver',
+
+  // v0.0.6: app updates, salary dates, statements
+  close: 'Close',
+  update_needed: 'Update the app', update_needed_sub: 'This version no longer works with RajWorthman. Install version {v} to continue.',
+  update_download: 'Download update', update_how: 'After the download, open the file and tap Install.',
+  update_ready: 'Version {v} is out', update_ready_sub: 'Update for the latest features and fixes', update_now: 'Update',
+  m_joined_on: 'Joining date', m_joined: 'Joined {d}', m_left: 'Left {d}', m_left_on: 'Last working day',
+  m_left_sub: 'Salary is counted up to the last working day. Bills and the account stay.',
+  m_add_salaries: 'Add salaries', m_salaries_sub: 'Adds the month’s salary for every monthly driver. A driver who joined or left in that month gets the days worked.',
+  m_salaries_partial: '{n} for part of the month',
+  m_statement: 'Statement', m_statement_sub: 'A PDF of the month’s pay, bills, advances and balance. The link works for 7 days.',
+  m_statement_msg: 'Your account statement for {m}: {url}', m_open_pdf: 'Open PDF',
+  acc_statement_sub: 'A PDF of your pay, bills, advances and balance for the month.',
 };
 
 export type TranslationKey = keyof typeof en;

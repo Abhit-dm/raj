@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, Bell, BriefcaseBusiness, House, Route, UserRound, Users } from 'lucide-react';
 import { AppShell } from '../../components/app/ui';
+import { UpdatePrompt } from '../../components/app/UpdatePrompt';
 import { canDrive, canFleet, homePathFor, useAuthStore, type Mode } from '../../store/authStore';
 import { useLangStore, useT, type TranslationKey } from '../../i18n';
 import { authService, notificationService } from '../../services/api';
@@ -169,6 +170,7 @@ export const AppFrame = ({ items, id, unreadBadge = true }: { items: NavItem[]; 
         {outlet}
       </motion.div>
       {showNav && <Dock items={items} id={id} unreadBadge={unreadBadge} />}
+      <UpdatePrompt />
     </AppShell>
   );
 };

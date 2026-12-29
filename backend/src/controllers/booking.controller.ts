@@ -88,6 +88,10 @@ export class BookingController {
       if (req.body?.dropLat != null && !drop) { res.status(400).json({ success: false, error: 'The destination pin is outside India' }); return; }
       if (!ROUTE_TYPES.includes(routeType)) { res.status(400).json({ success: false, error: 'Choose a route type' }); return; }
       // What the owner pays the driver for this trip, in rupees; the driver sees it before accepting
+      // Apps older than v0.0.5 don't send the pay at all: tell them to update instead of asking for a field they don't have
+      if (req.body?.payAmount === undefined) {
+        res.status(400).json({ success: false, error: 'Please update the RajWorthman app to book drivers. The new version asks what you will pay the driver.', code: 'APP_UPDATE_REQUIRED' }); return;
+      }
       const payAmount = Number(req.body?.payAmount);
       if (!Number.isInteger(payAmount) || payAmount < 100 || payAmount > 1000000) { res.status(400).json({ success: false, error: 'Enter what you will pay the driver for this trip (₹100 to ₹10,00,000)' }); return; }
       if (pickupLocation.length < 2) { res.status(400).json({ success: false, error: 'Enter where the driver should report' }); return; }
